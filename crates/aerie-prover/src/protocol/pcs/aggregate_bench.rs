@@ -136,7 +136,7 @@ fn verify_times(verify: impl Fn() + Send + Sync) {
 
 fn zk_bytes(proof: &FalconAggregateZkProof, records: usize) {
     // The typed API derives these lengths from its statement and setup. Count
-    // canonical field/payload bytes and postcard for the pinned Whiteout tail.
+    // canonical field/payload bytes and postcard for the pinned Akita ZK tail.
     let roots: usize = proof.commitments[..4]
         .iter()
         .map(|cm| serialized_commitment(cm.commitment()).unwrap().len())
@@ -151,8 +151,8 @@ fn zk_bytes(proof: &FalconAggregateZkProof, records: usize) {
     let pad = 8 * proof.pad_commitment.payload.len();
     let prefix = proof.masked_prefix.len();
     let auxiliary = 16 * proof.masked_auxiliary.len();
-    let sigma = postcard::to_allocvec(&proof.whiteout.sigma).unwrap().len();
-    let completion = postcard::to_allocvec(&proof.whiteout.completion)
+    let sigma = postcard::to_allocvec(&proof.akita_zk.sigma).unwrap().len();
+    let completion = postcard::to_allocvec(&proof.akita_zk.completion)
         .unwrap()
         .len();
     let total = salts
@@ -168,6 +168,6 @@ fn zk_bytes(proof: &FalconAggregateZkProof, records: usize) {
         + completion;
     eprintln!(
         "bytes_payload_total={total} bytes_salts={salts} bytes_roots={roots} bytes_mask={mask} bytes_nonce={nonce} bytes_rice={rice} bytes_aerie_stages_and_mask_reduction={stages} bytes_pad={pad} bytes_prefix={prefix} bytes_auxiliary={auxiliary} bytes_sigma={sigma} bytes_completion={completion} bytes_completion_opening={}",
-        proof.whiteout.completion.opening_proof.proof_bytes.len()
+        proof.akita_zk.completion.opening_proof.proof_bytes.len()
     );
 }

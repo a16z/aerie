@@ -37,7 +37,8 @@ use crate::{AggregationError, MalformedProof, StatementMismatch, UnsupportedBatc
 pub const ZK_GROUPS: usize = 5;
 pub type AggregateContext = AkitaZkContext<MainSource, ZK_GROUPS>;
 pub type Commitments = [CommittedGroup<F>; ZK_GROUPS];
-pub type Whiteout = AkitaZkProof<F, AkitaCompletionCommitment, AkitaCompletionProof, E>;
+pub type AggregateAkitaZkProof =
+    AkitaZkProof<F, AkitaCompletionCommitment, AkitaCompletionProof, E>;
 
 /// An aggregate proof with a distinct, typed ZK protocol API.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,7 +51,7 @@ pub struct FalconAggregateZkProof {
     pub pad_commitment: AkitaZkPadCommitment<F>,
     pub masked_prefix: Vec<u8>,
     pub masked_auxiliary: Vec<E>,
-    pub whiteout: Whiteout,
+    pub akita_zk: AggregateAkitaZkProof,
 }
 
 /// Reusable trusted verifier material for the ZK aggregate's live batch size.
@@ -279,7 +280,7 @@ pub fn verify_aggregate_zk<P: AggregationParams>(
         &setup.context.pad_layout,
         &proof.pad_commitment,
         &residual,
-        &proof.whiteout,
+        &proof.akita_zk,
         &mut verifier,
     )
     .map_err(AggregationError::backend)?;

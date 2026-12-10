@@ -202,7 +202,7 @@ pub struct AggregateZkMetrics {
     pub mask_reduction: u128,
     pub prefix: u128,
     pub completion: u128,
-    pub whiteout: akita_zk_prover::AkitaZkProveTimingsNs,
+    pub akita_zk: akita_zk_prover::AkitaZkProveTimingsNs,
 }
 
 /// Prove a Balanced ZK aggregate with per-record public salts.
@@ -490,7 +490,7 @@ fn prove_impl<P: AggregationParams>(
         .map_err(Error::backend)?;
     metrics.prefix = start.elapsed().as_nanos();
     let start = Instant::now();
-    let (whiteout, whiteout_timings) = prove_with_timings(
+    let (akita_zk, akita_zk_timings) = prove_with_timings(
         &tail,
         &relation,
         pads,
@@ -501,7 +501,7 @@ fn prove_impl<P: AggregationParams>(
     )
     .map_err(Error::backend)?;
     metrics.completion = start.elapsed().as_nanos();
-    metrics.whiteout = whiteout_timings;
+    metrics.akita_zk = akita_zk_timings;
     Ok((
         FalconAggregateZkProof {
             salts,
@@ -512,7 +512,7 @@ fn prove_impl<P: AggregationParams>(
             pad_commitment,
             masked_prefix,
             masked_auxiliary,
-            whiteout,
+            akita_zk,
         },
         metrics,
     ))
@@ -676,7 +676,7 @@ mod tests {
         changed.masked_prefix[0] ^= 1;
         rejects(changed);
         let mut changed = proof.clone();
-        changed.whiteout.completion.opening_proof.proof_bytes[0] ^= 1;
+        changed.akita_zk.completion.opening_proof.proof_bytes[0] ^= 1;
         rejects(changed);
         let rounds = P::DEGREE_ID.logn() + setup.manifest.padded_records().ilog2() as usize;
         let sources = crate::protocol::stage::StageShapes::for_degree(P::DEGREE_ID).basis16_sources;
