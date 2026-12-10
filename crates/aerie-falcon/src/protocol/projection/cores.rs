@@ -161,11 +161,21 @@ pub(crate) fn core_xof_prefix(
     cols: usize,
     radices: &[usize],
 ) -> Vec<u8> {
+    indexed_core_prefix(CORE_XOF_LABEL, context, id, rows, cols, radices)
+}
+
+pub(super) fn indexed_core_prefix(
+    label: &[u8],
+    context: &CoreContext<'_>,
+    id: CoreId,
+    rows: usize,
+    cols: usize,
+    radices: &[usize],
+) -> Vec<u8> {
     let le64 =
         |out: &mut Vec<u8>, value: usize| out.extend_from_slice(&(value as u64).to_le_bytes());
-    let mut prefix =
-        Vec::with_capacity(CORE_XOF_LABEL.len() + 64 + 8 * radices.len() + context.seed.len());
-    prefix.extend_from_slice(CORE_XOF_LABEL);
+    let mut prefix = Vec::with_capacity(label.len() + 64 + 8 * radices.len() + context.seed.len());
+    prefix.extend_from_slice(label);
     prefix.extend_from_slice(&context.degree.identity_bytes());
     le64(&mut prefix, context.live_rows);
     le64(&mut prefix, context.records);

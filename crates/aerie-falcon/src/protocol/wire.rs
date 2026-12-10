@@ -493,10 +493,25 @@ pub fn decode_pcs_proof(
     degree: FalconDegree,
     bytes: &[u8],
 ) -> Result<DecodedAggregateProof, AggregationError> {
+    decode_pcs_proof_with_counts(degree, bytes, None)
+}
+
+pub(super) fn decode_pcs_proof_with_counts(
+    degree: FalconDegree,
+    bytes: &[u8],
+    counts: Option<&[usize]>,
+) -> Result<DecodedAggregateProof, AggregationError> {
     let (salt_mode, records) = peek_pcs_proof_header(degree, bytes)?;
     let mut reader = &bytes[HEADER_BYTES..];
     let salts = read_transport_frame(&mut reader, salt_mode, records)?;
-    let proof = read_proof_body(&mut reader, degree, records)?;
+    let catalog_counts;
+    let counts = if let Some(counts) = counts {
+        counts
+    } else {
+        catalog_counts = commitment_coefficient_counts_of(degree, records)?;
+        &catalog_counts
+    };
+    let proof = read_proof_body(&mut reader, degree, records, counts)?;
     Ok(DecodedAggregateProof {
         #[cfg(any(test, feature = "internals"))]
         salt_mode,
@@ -570,8 +585,8 @@ fn read_proof_body(
     reader: &mut &[u8],
     degree: FalconDegree,
     records: usize,
+    coefficient_counts: &[usize],
 ) -> Result<AggregateProof, AggregationError> {
-    let coefficient_counts = commitment_coefficient_counts_of(degree, records)?;
     let shapes = stage_shapes(degree, records)?;
     if coefficient_counts.len() != shapes.group_count {
         return Err(AggregationError::MalformedProof(
@@ -579,7 +594,7 @@ fn read_proof_body(
         ));
     }
     let mut commitments = Vec::with_capacity(shapes.group_count);
-    for count in &coefficient_counts {
+    for count in coefficient_counts {
         commitments.push(read_shaped::<Commitment<BaseField>>(reader, count)?);
     }
     let frames = read_piop_frames(reader, &shapes)?;

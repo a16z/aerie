@@ -1,6 +1,6 @@
 //! Public-statement verification and PCS claim reduction.
 
-use akita_params::{BasisMode, OpeningScheduleSelection};
+use akita_params::{BasisMode, CommittedGroupBatchProfile, OpeningScheduleSelection};
 use akita_types::{CommittedGroup, GroupBatchStatement, OpeningClaims, PolynomialGroupClaims};
 use akita_verifier::{AkitaVerifier, SetupPolicy};
 
@@ -58,7 +58,17 @@ where
             actual: public.records,
         }));
     }
-    verify_opening(public, &verifier_setup.akita, proof)
+    verify_reduced(
+        proof,
+        &verifier_setup.akita,
+        reduce_pcs(
+            public,
+            &verifier_setup.akita,
+            proof,
+            &verifier_setup.profiles,
+            verifier_setup.selection,
+        )?,
+    )
 }
 
 #[allow(clippy::too_many_lines)]
@@ -72,7 +82,24 @@ pub fn verify_opening<C>(
 where
     C: Copy + Sync + Into<i64>,
 {
-    let reduced = reduce_pcs(public, verifier, proof)?;
+    let (precommitteds, final_group, selection) =
+        verifier_group_profiles_of(public.degree, public.records)?;
+    let profiles = CommittedGroupBatchProfile {
+        precommitteds,
+        final_group,
+    };
+    verify_reduced(
+        proof,
+        verifier,
+        reduce_pcs(public, verifier, proof, &profiles, selection)?,
+    )
+}
+
+fn verify_reduced(
+    proof: &AggregateProof,
+    verifier: &AkitaVerifier<Width4Config>,
+    reduced: ReducedClaims,
+) -> Result<VerifiedOpening, Error> {
     let groups = reduced
         .groups
         .iter()
@@ -122,7 +149,7 @@ pub(super) fn verifier_instance<C: Copy + Sync + Into<i64>>(
         [
             akita_types::setup_seed_digest(&verifier.setup().expanded().descriptor.setup_seed)
                 .map_err(Error::backend)?,
-            Width4Config::catalog()?.catalog().catalog_digest(),
+            verifier.schedules().catalog().catalog_digest(),
             *selection.row_digest.as_bytes(),
         ],
     )
@@ -135,6 +162,8 @@ fn reduce_pcs<C>(
     public: &PublicInputs<'_, C>,
     verifier: &AkitaVerifier<Width4Config>,
     proof: &AggregateProof,
+    profiles: &CommittedGroupBatchProfile,
+    opening_selection: OpeningScheduleSelection,
 ) -> Result<ReducedClaims, Error>
 where
     C: Copy + Sync + Into<i64>,
@@ -156,19 +185,19 @@ where
     }
 
     let logical_cells = group_cells_of(&manifest);
-    let (precommit_profiles, final_profile, opening_selection) =
-        verifier_group_profiles_of(degree, live_rows)?;
     let (final_commitment, precommitted) = proof
         .commitments
         .split_last()
         .expect("the group count is positive");
-    let groups: Vec<CommittedGroup<BaseField>> = precommit_profiles
-        .into_iter()
+    let groups: Vec<CommittedGroup<BaseField>> = profiles
+        .precommitteds
+        .iter()
+        .copied()
         .zip(precommitted)
         .map(|(profile, commitment)| CommittedGroup::new(profile, commitment.clone()))
         .collect::<Result<_, _>>()
         .map_err(|_| Error::MalformedProof(MalformedProof::CommitmentShape))?;
-    let final_group = CommittedGroup::new(final_profile, final_commitment.clone())
+    let final_group = CommittedGroup::new(profiles.final_group, final_commitment.clone())
         .map_err(|_| Error::MalformedProof(MalformedProof::CommitmentShape))?;
 
     let instance = verifier_instance(public, &manifest, opening_selection, verifier)?;

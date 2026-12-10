@@ -6,8 +6,8 @@ use std::sync::{Arc, OnceLock};
 use akita_config::{CommitmentConfig, SetupRequirements, TrustedScheduleCatalog};
 use akita_error::AkitaError;
 use akita_params::{
-    GroupCommitPhaseParams, GroupOpenPhaseParams, OpeningScheduleSelection, PolynomialGroupLayout,
-    ScheduleLookupKey, SetupPrefixSlotId,
+    CommittedGroupBatchProfile, GroupCommitPhaseParams, GroupOpenPhaseParams,
+    OpeningScheduleSelection, PolynomialGroupLayout, ScheduleLookupKey, SetupPrefixSlotId,
 };
 use akita_serialization::Valid;
 use akita_types::{
@@ -103,6 +103,8 @@ pub struct FalconVerifierSetup<P: AggregationParams> {
     pub(super) records: usize,
     pub(super) akita: AkitaVerifier<Width4Config>,
     params: PhantomData<fn() -> P>,
+    pub(super) profiles: CommittedGroupBatchProfile,
+    pub(super) selection: OpeningScheduleSelection,
 }
 
 impl<P: AggregationParams> FalconVerifierSetup<P> {
@@ -151,11 +153,49 @@ impl<P: AggregationParams> FalconVerifierSetup<P> {
         records: usize,
         setup: AkitaVerifierSetup<BaseField>,
     ) -> Result<Self, Error> {
+        let (precommitteds, final_group, selection) =
+            verifier_group_profiles_of(P::DEGREE_ID, records)?;
+        Self::from_catalog_setup(
+            records,
+            setup,
+            Width4Config::catalog()?.clone(),
+            CommittedGroupBatchProfile {
+                final_group,
+                precommitteds,
+            },
+            selection,
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn from_catalog_setup(
+        records: usize,
+        setup: AkitaVerifierSetup<BaseField>,
+        catalog: TrustedScheduleCatalog<Width4Config>,
+        profiles: CommittedGroupBatchProfile,
+        selection: OpeningScheduleSelection,
+    ) -> Result<Self, Error> {
+        if catalog.resolve_profiles(&profiles, 0)?.selection() != selection {
+            return Err(Error::internal("setup profiles and opening row differ"));
+        }
         Ok(Self {
             records,
-            akita: AkitaVerifier::<Width4Config>::new(setup, Width4Config::catalog()?.clone())?,
+            akita: AkitaVerifier::<Width4Config>::new(setup, catalog)?,
             params: PhantomData,
+            profiles,
+            selection,
         })
+    }
+
+    pub(crate) fn commitment_counts(&self) -> Result<Vec<usize>, Error> {
+        self.profiles
+            .precommitteds
+            .iter()
+            .chain(std::iter::once(&self.profiles.final_group))
+            .map(|profile| {
+                crate::substrate::commitment_coefficients(profile).map_err(Error::backend)
+            })
+            .collect()
     }
 
     /// The live record count this setup was built for.
@@ -181,8 +221,7 @@ impl<P: AggregationParams> FalconVerifierSetup<P> {
     ) -> Result<[u8; instance::INSTANCE_BYTES], Error> {
         let degree = public.degree;
         let manifest = CommitmentManifest::for_batch_of(degree, public.records)?;
-        let (_, _, selection) = verifier_group_profiles_of(degree, public.records)?;
-        verifier_instance(public, &manifest, selection, &self.akita)
+        verifier_instance(public, &manifest, self.selection, &self.akita)
     }
 }
 

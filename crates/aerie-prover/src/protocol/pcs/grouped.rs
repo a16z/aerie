@@ -64,11 +64,11 @@ pub(super) fn catalog<C: CommitmentConfig>(
 
 pub(super) struct GroupedProver<C14: FalconSource, C4: FalconSource> {
     pub manifest: CommitmentManifest,
-    s1: TrustedScheduleCatalog<C14>,
-    slack: TrustedScheduleCatalog<C14>,
-    s2: TrustedScheduleCatalog<C4>,
+    pub(super) s1: TrustedScheduleCatalog<C14>,
+    pub(super) slack: TrustedScheduleCatalog<C14>,
+    pub(super) s2: TrustedScheduleCatalog<C4>,
     pub batch: TrustedScheduleCatalog<C4>,
-    precommitted: PrecommittedGroupProfiles,
+    pub(super) precommitted: PrecommittedGroupProfiles,
     pub setup: AkitaProverSetup<BaseField>,
     pub backend: CpuBackend<BaseField, OpeningField>,
 }

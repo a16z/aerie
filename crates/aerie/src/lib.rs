@@ -60,7 +60,8 @@
 pub mod falcon {
     #[cfg(feature = "prover")]
     pub use aerie_prover::{
-        prove_aggregate, prove_aggregate_with_mode, AggregationWitness, FalconAggregateSetup,
+        prove_aggregate, prove_aggregate_with_mode, prove_aggregate_zk, AggregationWitness,
+        FalconAggregateSetup, FalconAggregateZkSetup,
     };
     pub use aerie_verifier::{
         verify_aggregate, AggregationError, AggregationParams, AggregationRecord,
@@ -68,5 +69,8 @@ pub mod falcon {
         Falcon1024, Falcon512, FalconParams, FalconVerifierSetup, MalformedProof, RejectionStage,
         SaltMode, Stability, StatementError, StatementMismatch, UnsupportedBatch, PROTOCOL_DOMAIN,
         PROTOCOL_STABILITY, WIRE_VERSION,
+    };
+    pub use aerie_verifier::{
+        verify_aggregate_zk, FalconAggregateZkProof, FalconAggregateZkVerifier,
     };
 }

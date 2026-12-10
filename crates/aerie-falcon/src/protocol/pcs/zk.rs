@@ -114,6 +114,27 @@ pub fn opening_config(degree: FalconDegree, records: usize) -> Result<AkitaZkCon
     AkitaZkConfig::new(cut, RESPONSE_DIGITS, ALPHA, RESIDUAL_DIM)
 }
 
+/// Opening geometry for the five-group aggregate, including intermediate
+/// padded shapes between the standalone benchmark points.
+#[doc(hidden)]
+pub fn aggregate_opening_config(
+    degree: FalconDegree,
+    records: usize,
+) -> Result<AkitaZkConfig, AkitaError> {
+    let cut = match (degree, records) {
+        (FalconDegree::Falcon512, 1..=1024) | (FalconDegree::Falcon1024, 1..=256) => 3,
+        (FalconDegree::Falcon512, 1025..=4096) | (FalconDegree::Falcon1024, 257..=4096) => 4,
+        (FalconDegree::Falcon512, 4097..=32768) | (FalconDegree::Falcon1024, 4097..=65536) => 5,
+        (FalconDegree::Falcon512, 32769..=65536) => 6,
+        _ => {
+            return Err(AkitaError::UnsupportedSchedule(
+                "unsupported Falcon ZK batch".into(),
+            ))
+        }
+    };
+    AkitaZkConfig::new(cut, RESPONSE_DIGITS, ALPHA, RESIDUAL_DIM)
+}
+
 #[must_use]
 pub fn group_layouts(manifest: &CommitmentManifest) -> [PolynomialGroupLayout; GROUP_COUNT] {
     std::array::from_fn(|i| {
@@ -127,11 +148,11 @@ pub fn group_layouts(manifest: &CommitmentManifest) -> [PolynomialGroupLayout; G
 
 /// Shape-dependent masked prefix and certified residual parameters. Catalogs
 /// and setup are trusted deployment inputs. Proofs only supply opening data.
-pub struct AkitaZkContext {
-    pub verifier: AkitaVerifier<BudgetSource>,
+pub struct AkitaZkContext<Cfg: CommitmentConfig = BudgetSource, const GROUPS: usize = GROUP_COUNT> {
+    pub verifier: AkitaVerifier<Cfg>,
     pub pad_layout: PadLayout,
     selection: OpeningScheduleSelection,
-    profiles: [GroupCommitPhaseParams; GROUP_COUNT],
+    profiles: [GroupCommitPhaseParams; GROUPS],
     geometry: ResidualGeometry,
     witness_len: usize,
     pad_params: PadCommitmentParams,
@@ -147,8 +168,39 @@ impl AkitaZkContext {
         setup: AkitaVerifierSetup<BaseField>,
     ) -> Result<Self, Error> {
         let manifest = CommitmentManifest::for_batch_of(degree, records)?;
-        let layouts = group_layouts(&manifest);
-        let cfg = opening_config(degree, records)?;
+        let mut domain_prefix = b"aerie/falcon/standalone-zk-pcs/v1".to_vec();
+        domain_prefix.extend_from_slice(&manifest.binding_bytes());
+        AkitaZkContext::new_with_layouts(
+            group_layouts(&manifest),
+            opening_config(degree, records)?,
+            catalog,
+            setup,
+            domain_prefix,
+            0,
+            &[],
+            &[],
+        )
+    }
+}
+
+impl<Cfg, const GROUPS: usize> AkitaZkContext<Cfg, GROUPS>
+where
+    Cfg: CommitmentConfig<Field = BaseField, ExtField = OpeningField>,
+{
+    /// Reserve the continuation's message and product operand slots before
+    /// counting the masked opening.
+    #[doc(hidden)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_layouts(
+        layouts: [PolynomialGroupLayout; GROUPS],
+        cfg: AkitaZkConfig,
+        catalog: TrustedScheduleCatalog<Cfg>,
+        setup: AkitaVerifierSetup<BaseField>,
+        domain_prefix: Vec<u8>,
+        continuation_messages: usize,
+        continuation_operands: &[PadIndex],
+        opening_slots: &[usize],
+    ) -> Result<Self, Error> {
         if catalog.catalog().rows().len() != 1 {
             return Err(invalid_setup("expected one Falcon ZK row").into());
         }
@@ -172,12 +224,12 @@ impl AkitaZkContext {
             );
         }
         let geometry = ResidualGeometry::new(
-            AdmittedZkSchedule::new(schedule, BudgetSource::committed_source_contract()?, 2)?,
+            AdmittedZkSchedule::new(schedule, Cfg::committed_source_contract()?, 2)?,
             BaseField::MODULUS_BITS,
         )?;
         let witness_len = schedule.recursive_folds[cfg.cut_level() as usize - 1].output_witness_len;
         let selection = row.selection();
-        let profiles: [GroupCommitPhaseParams; GROUP_COUNT] = row
+        let profiles: [GroupCommitPhaseParams; GROUPS] = row
             .profiles()
             .precommitteds
             .iter()
@@ -185,7 +237,7 @@ impl AkitaZkContext {
             .chain([row.profiles().final_group])
             .collect::<Vec<_>>()
             .try_into()
-            .map_err(|_| invalid_setup("expected four Falcon commitment profiles"))?;
+            .map_err(|_| invalid_setup("incorrect Falcon commitment profile count"))?;
         let commitments = profiles
             .iter()
             .map(|profile| -> Result<_, Error> {
@@ -196,9 +248,7 @@ impl AkitaZkContext {
                 )
                 .map_err(Error::backend)
             })
-            .collect::<Result<Vec<_>, _>>()?
-            .try_into()
-            .map_err(|_| invalid_setup("expected four Falcon commitments"))?;
+            .collect::<Result<Vec<_>, _>>()?;
         let seed = setup.expanded().descriptor().setup_seed.clone();
         let verifier =
             AkitaVerifier::for_selection(setup, catalog, selection, None, SetupMode::Check)?;
@@ -214,8 +264,23 @@ impl AkitaZkContext {
             geometry.commitment_len()?,
         )?;
         let mut count = CommittedPadsView::counting();
-        count.take(CLAIMS).map_err(Error::backend)?;
-        let openings = (0..CLAIMS)
+        let claims: usize = layouts.iter().map(|layout| layout.num_polynomials()).sum();
+        count.take(continuation_messages).map_err(Error::backend)?;
+        let slots: Vec<_> = if opening_slots.is_empty() {
+            let slots = count.take(claims).map_err(Error::backend)?;
+            (slots.start..slots.start + claims).collect()
+        } else {
+            if opening_slots.len() != claims
+                || opening_slots
+                    .iter()
+                    .any(|&slot| slot >= continuation_messages)
+            {
+                return Err(invalid_setup("invalid continuation opening slots").into());
+            }
+            opening_slots.to_vec()
+        };
+        let openings = slots
+            .into_iter()
             .map(|i| AffineRow::masked(OpeningField::zero(), PadIndex(i)))
             .collect();
         let prefix = verifier.count_masked_prefix(
@@ -227,11 +292,20 @@ impl AkitaZkContext {
         )?;
         let mut operands = OperandShapeDomain::new(count.used());
         prefix.shape(&mut operands).map_err(Error::backend)?;
-        let pad_layout = operands.layout().map_err(Error::backend)?;
+        let mut pad_layout = operands.layout().map_err(Error::backend)?;
+        if continuation_operands
+            .iter()
+            .any(|slot| slot.0 >= continuation_messages)
+        {
+            return Err(
+                invalid_setup("continuation operand lies outside its message slots").into(),
+            );
+        }
+        pad_layout
+            .operand_pads
+            .extend_from_slice(continuation_operands);
         let (sigma, pad_params) = response_plan(&geometry, &pad_layout)?;
 
-        let mut domain_prefix = b"aerie/falcon/standalone-zk-pcs/v1".to_vec();
-        domain_prefix.extend_from_slice(&manifest.binding_bytes());
         Ok(Self {
             verifier,
             pad_layout,
@@ -254,19 +328,33 @@ impl AkitaZkContext {
         domain
     }
 
+    #[must_use]
+    pub fn binding(&self) -> &[u8; 32] {
+        self.selection.row_digest.as_bytes()
+    }
+
     pub fn statement<'a>(
         &self,
-        points: &'a FalconZkPoints,
-        commitments: &'a FalconZkCommitments,
+        points: &'a [Vec<OpeningField>; GROUPS],
+        commitments: &'a [CommittedGroup<BaseField>; GROUPS],
     ) -> Result<GroupBatchStatement<'a, OpeningField, BaseField>, AkitaError> {
-        if !commitments
+        self.check_commitments(commitments)?;
+        statement(self.selection, points, commitments)
+    }
+
+    pub(super) fn check_commitments(
+        &self,
+        commitments: &[CommittedGroup<BaseField>; GROUPS],
+    ) -> Result<(), AkitaError> {
+        if commitments
             .iter()
             .map(CommittedGroup::profile)
             .eq(&self.profiles)
         {
-            return Err(AkitaError::InvalidProof);
+            Ok(())
+        } else {
+            Err(AkitaError::InvalidProof)
         }
-        statement(self.selection, points, commitments)
     }
 
     pub fn tail<Pcs>(
@@ -329,8 +417,8 @@ impl FalconZkVerifier {
 
 fn statement<'a>(
     selection: OpeningScheduleSelection,
-    points: &'a FalconZkPoints,
-    commitments: &'a FalconZkCommitments,
+    points: &'a [Vec<OpeningField>],
+    commitments: &'a [CommittedGroup<BaseField>],
 ) -> Result<GroupBatchStatement<'a, OpeningField, BaseField>, AkitaError> {
     let groups = points
         .iter()

@@ -4,6 +4,8 @@ use crate::AggregationError;
 pub use aerie_falcon::protocol::projection::*;
 use cores::ProjectionCores;
 pub(crate) mod forward;
+pub mod masked;
+pub(crate) use masked::ProjectionAttempt;
 mod sources;
 pub use forward::ForwardProjection;
 /// Derive the cores, run the forward projection and check both predicates.

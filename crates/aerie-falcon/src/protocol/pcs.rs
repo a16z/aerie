@@ -10,6 +10,7 @@ use akita_serialization::{AkitaSerialize, Compress};
 use akita_types::Commitment;
 use jolt_field::CanonicalBytes;
 
+pub mod aggregate_zk;
 mod setup;
 mod verifier;
 #[doc(hidden)]

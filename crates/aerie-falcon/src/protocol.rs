@@ -34,6 +34,8 @@ pub mod transcript;
 pub mod transport;
 pub mod wire;
 pub mod zero_extension;
+#[doc(hidden)]
+pub mod zk_stages;
 
 /// Byte length of the protocol identity: the little-endian `u16`
 /// [`crate::WIRE_VERSION`] followed by the one-byte parameter set

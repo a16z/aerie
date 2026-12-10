@@ -182,6 +182,7 @@ dependencies = [
  "jolt-poly",
  "jolt-transcript",
  "jolt-zk",
+ "num-bigint",
  "postcard",
  "rand_core",
  "rayon",

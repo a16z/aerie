@@ -38,7 +38,7 @@ pub(super) fn open_groups(
         handles.push(group.handle);
     }
     let claims = OpeningClaims::from_groups(claims)?;
-    let catalog = Width4Config::catalog()?;
+    let catalog = &setup.batch;
     let opening =
         SelectedProverOpeningData::from_committed_claims::<Width4Config>(claims, handles, catalog)?;
     GroupOpeningScheme::new(catalog.clone()).batched_prove(

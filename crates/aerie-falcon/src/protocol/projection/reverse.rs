@@ -180,7 +180,7 @@ fn core_index(core: &Core) -> Option<TernaryIndex> {
 /// Transpose-apply a core, keeping the contracted digit as a fiber:
 /// `out[phi * cols + col] = sum_row input[phi * rows + row] core[row][col]`.
 /// With `col = c + width u` the output is `[(u + radix phi)][c]`.
-fn backward_keep(core: &Core, input: &[E]) -> Vec<E> {
+pub(super) fn backward_keep(core: &Core, input: &[E]) -> Vec<E> {
     debug_assert!(input.len().is_multiple_of(core.rows));
     let fibers = input.len() / core.rows;
     let index = core_index(core);
@@ -200,6 +200,34 @@ fn backward_keep(core: &Core, input: &[E]) -> Vec<E> {
         .zip(input.chunks(core.rows))
         .for_each(|item| apply(&mut tables, item));
     out
+}
+
+/// Add the transpose applications directly to an existing same-shaped table.
+/// Each worker keeps only one core fiber and its signed-subset lookup tables.
+pub(super) fn backward_add(core: &Core, input: &[E], output: &mut [E]) {
+    debug_assert_eq!(output.len(), input.len() / core.rows * core.cols);
+    let index = core_index(core);
+    let init = || (vec![E::zero(); core.cols], Vec::<[E; LOOKUP_SIZE]>::new());
+    let apply = |(fiber, tables): &mut (Vec<E>, Vec<[E; LOOKUP_SIZE]>),
+                 (out, input): (&mut [E], &[E])| {
+        backward_fiber(core, index.as_ref(), input, fiber, tables);
+        for (sum, &value) in out.iter_mut().zip(fiber.iter()) {
+            *sum += value;
+        }
+    };
+    #[cfg(feature = "parallel")]
+    if output.len() >= PARALLEL_MIN_WORK {
+        output
+            .par_chunks_exact_mut(core.cols)
+            .zip(input.par_chunks_exact(core.rows))
+            .for_each_init(init, apply);
+        return;
+    }
+    let mut scratch = init();
+    output
+        .chunks_exact_mut(core.cols)
+        .zip(input.chunks_exact(core.rows))
+        .for_each(|pair| apply(&mut scratch, pair));
 }
 
 /// The last backward core of one leg, written straight into the rest-major
@@ -257,6 +285,11 @@ fn backward_eq(core: &Core, index: Option<&TernaryIndex>, input: &[E], eq: &[E])
         }
     }
     out.into_iter().map(E::reduce_product).collect()
+}
+
+/// Contract one radix at a product point, with a local lookup index.
+pub(super) fn backward_contract(core: &Core, input: &[E], eq: &[E]) -> Vec<E> {
+    backward_eq(core, core_index(core).as_ref(), input, eq)
 }
 
 /// Lookup indices of the cores that [`point_weights`] contracts, built once

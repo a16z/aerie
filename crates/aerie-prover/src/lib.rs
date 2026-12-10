@@ -2,6 +2,9 @@
 pub(crate) use aerie_falcon::error;
 pub(crate) mod protocol;
 pub(crate) mod substrate;
+pub use aerie_falcon::protocol::pcs::aggregate_zk::{
+    verify_aggregate_zk, FalconAggregateZkProof, FalconAggregateZkVerifier,
+};
 pub use aerie_falcon::{
     verify_aggregate, AggregationError, AggregationParams, AggregationRecord, AggregationStatement,
     BackendError, CanonicalPublicKeyBytes, CanonicalSignatureBytes, Falcon1024, Falcon512,
@@ -17,6 +20,8 @@ pub use aerie_falcon::{
 pub use aerie_falcon_witness::AggregationWitness;
 #[cfg(feature = "internals")]
 pub use aerie_falcon_witness::PreprocessingMetrics;
+pub use protocol::pcs::aggregate_zk::{prove_aggregate_zk, FalconAggregateZkSetup};
+pub use protocol::pcs::aggregate_zk::{prove_aggregate_zk_measured, AggregateZkMetrics};
 pub use protocol::pcs::zk::{FalconZkCommitted, FalconZkProver};
 pub use protocol::pcs::FalconAggregateSetup;
 #[cfg(feature = "internals")]

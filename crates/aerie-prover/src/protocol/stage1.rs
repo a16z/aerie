@@ -13,6 +13,7 @@ use super::{FalconDegree, FalconWitness};
 
 mod basis16_product;
 mod projection_link;
+pub(crate) mod zk;
 use basis16_product::Prover as Basis16Prover;
 use projection_link::ProjectionLinkProver;
 

@@ -3,9 +3,10 @@
 use aerie_falcon_witness::prepare_direct_witness_convolution;
 #[cfg(test)]
 use akita_config::SetupRequirements;
+use akita_config::TrustedScheduleCatalog;
 #[cfg(test)]
 use akita_error::AkitaError;
-use akita_params::{PrecommittedGroupProfiles, ScheduleLookupKey};
+use akita_params::{OpeningScheduleSelection, PrecommittedGroupProfiles, ScheduleLookupKey};
 use akita_pcs::{new_prover_setup, AkitaProverSetup, CpuBackend, GroupContext};
 #[cfg(test)]
 use akita_verifier::AkitaVerifier;
@@ -38,6 +39,11 @@ pub(crate) struct ProverCore {
     /// Commits every group, each under its own family's catalog, and proves
     /// the batched opening.
     pub(super) backend: CpuBackend<BaseField, OpeningField>,
+    pub(super) s1: TrustedScheduleCatalog<Width14Config>,
+    pub(super) slack: TrustedScheduleCatalog<Width14Config>,
+    pub(super) s2: TrustedScheduleCatalog<Width4Config>,
+    pub(super) batch: TrustedScheduleCatalog<Width4Config>,
+    pub(super) selection: OpeningScheduleSelection,
 }
 
 impl ProverCore {
@@ -45,7 +51,7 @@ impl ProverCore {
     pub(super) fn new(degree: FalconDegree, records: usize) -> Result<Self, Error> {
         tracing::info_span!("v1.setup.witness_ntt").in_scope(prepare_direct_witness_convolution);
         let manifest = CommitmentManifest::for_batch_of(degree, records)?;
-        let (precommitteds, final_group, _) = verifier_group_profiles_of(degree, records)?;
+        let (precommitteds, final_group, selection) = verifier_group_profiles_of(degree, records)?;
         let logical_cells = group_cells_of(&manifest);
         let max_physical_vars = max_physical_vars(&logical_cells);
         let requirements =
@@ -73,6 +79,11 @@ impl ProverCore {
             precommitted,
             prover,
             backend,
+            s1: Width14Config::catalog()?.clone(),
+            slack: Width14Config::catalog()?.clone(),
+            s2: Width4Config::catalog()?.clone(),
+            batch: Width4Config::catalog()?.clone(),
+            selection,
         })
     }
 
@@ -105,6 +116,43 @@ impl<P: AggregationParams> FalconAggregateSetup<P> {
         let pcs = GroupOpeningScheme::new(Width4Config::catalog()?.clone());
         let verifier =
             FalconVerifierSetup::from_derived_setup(records, pcs.setup_verifier(&core.prover)?)?;
+        Ok(Self { core, verifier })
+    }
+
+    #[cfg(all(test, feature = "pcs-bench"))]
+    pub(super) fn new_planned(records: usize) -> Result<Self, Error> {
+        let degree = P::DEGREE_ID;
+        let manifest = CommitmentManifest::for_batch_of(degree, records)?;
+        let grouped = super::grouped::GroupedProver::<Width14Config, Width4Config>::plan(
+            &manifest, None, None,
+        )?;
+        let row = grouped.batch.rows().next().expect("one planned row");
+        let profiles = row.profiles().clone();
+        let selection = row.selection();
+        let pcs = GroupOpeningScheme::new(grouped.batch.clone());
+        let verifier = FalconVerifierSetup::from_catalog_setup(
+            records,
+            pcs.setup_verifier(&grouped.setup)?,
+            grouped.batch.clone(),
+            profiles,
+            selection,
+        )?;
+        let core = ProverCore {
+            degree,
+            records,
+            instance_mutation: None,
+            session_mutation: false,
+            manifest,
+            logical_cells: group_cells_of(&manifest),
+            precommitted: grouped.precommitted,
+            prover: grouped.setup,
+            backend: grouped.backend,
+            s1: grouped.s1,
+            slack: grouped.slack,
+            s2: grouped.s2,
+            batch: grouped.batch,
+            selection,
+        };
         Ok(Self { core, verifier })
     }
 

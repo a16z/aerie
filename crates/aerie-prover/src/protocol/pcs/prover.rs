@@ -9,7 +9,6 @@ use super::commit::{commit_group, is_s2_only_role, signed_group};
 use super::group::delta_evaluation;
 use super::group::SignedGroup;
 use super::opening::{open_groups, physical_point, OpeningGroup};
-use super::verifier_group_profiles_of;
 use super::ProverCore;
 use super::{AggregateProof, Error, FalconAggregateSetup, PcsStageMetrics, S2Precommit};
 use crate::protocol::manifest::{GroupRole, GROUP_COUNT};
@@ -25,7 +24,7 @@ use crate::protocol::{
     stage2::{self, Stage2Proof},
     stage3::{self, Stage3Proof},
 };
-use crate::substrate::{BaseField, Width4Config};
+use crate::substrate::BaseField;
 use crate::{StatementMismatch, UnsupportedBatch};
 
 // Measurements showed that smaller padded batches do not repay the scheduling
@@ -253,7 +252,7 @@ pub(super) fn prove_prepared_impl(
     let coefficients = PreparedCoefficients::new(&tables)?;
     let logical_cells = &setup.logical_cells;
 
-    let (_, _, selection) = verifier_group_profiles_of(setup.degree, records)?;
+    let selection = setup.selection;
     let instance = instance::record(
         &manifest,
         salt_mode,
@@ -261,7 +260,7 @@ pub(super) fn prove_prepared_impl(
         [
             akita_types::setup_seed_digest(&setup.prover.expanded.descriptor.setup_seed)
                 .map_err(Error::backend)?,
-            Width4Config::catalog()?.catalog().catalog_digest(),
+            setup.batch.catalog().catalog_digest(),
             *selection.row_digest.as_bytes(),
         ],
     )?;
@@ -373,7 +372,7 @@ pub(super) fn prove_prepared_impl(
             "committed group differs from its catalog profile",
         ));
     }
-    Width4Config::catalog()?.resolve_profiles(
+    setup.batch.resolve_profiles(
         &CommittedGroupBatchProfile {
             final_group: *final_group.profile(),
             precommitteds: setup.precommitted.as_slice().to_vec(),

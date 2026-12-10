@@ -48,6 +48,7 @@ akita-zk-common = { workspace = true }
 akita-zk-prover = { workspace = true }
 akita-zk-verifier = { workspace = true }
 rand_core = { workspace = true }
+num-bigint = "0.5.1"
 tracing = { workspace = true }
 shake = { workspace = true }
 jolt-transcript = { workspace = true, features = ["prover-entropy", "prover-grinding"] }

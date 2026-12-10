@@ -71,7 +71,7 @@ impl std::fmt::Display for CodecError {
 }
 impl std::error::Error for CodecError {}
 
-fn zigzag(value: i128) -> u64 {
+pub(super) fn zigzag(value: i128) -> u64 {
     let magnitude = value.unsigned_abs() as u64;
     if value >= 0 {
         magnitude << 1
@@ -82,7 +82,7 @@ fn zigzag(value: i128) -> u64 {
 
 /// Inverse of [`zigzag`] on `m <= 2 * bound`, as a centered field element
 /// scaled by `scale`; `None` above the bound.
-fn unzigzag(code: u64, bound: u64, scale: u64) -> Option<F> {
+pub(super) fn unzigzag(code: u64, bound: u64, scale: u64) -> Option<F> {
     if code > 2 * bound {
         return None;
     }
@@ -191,19 +191,7 @@ impl ProjectionOutputs {
     /// predicate are encodable; the verifier rejects every other `z`.
     pub fn encode_wire(&self, buffer: &mut Vec<u8>) -> Result<(), CodecError> {
         let (y, z) = self.codes()?;
-        let (k_y, k_z) = (optimal_parameter(&y), optimal_parameter(&z));
-        buffer.extend_from_slice(&[k_y, k_z]);
-        let mut writer = BitWriter {
-            bytes: Vec::new(),
-            bits: 0,
-        };
-        for code in y {
-            writer.push_code(code, k_y);
-        }
-        for code in z {
-            writer.push_code(code, k_z);
-        }
-        buffer.extend_from_slice(&writer.bytes);
+        encode_codes(&y, &z, buffer);
         Ok(())
     }
 
@@ -221,35 +209,9 @@ impl ProjectionOutputs {
     /// Reads at most [`MAX_ENCODED_BYTES`] bytes, including the parameters,
     /// regardless of the length of the remaining proof.
     pub fn decode_wire(reader: &mut &[u8]) -> Result<Self, CodecError> {
-        let bytes: &[u8] = reader;
-        let [k_y, k_z, stream @ ..] = bytes else {
-            return Err(CodecError::Truncated);
-        };
-        let (k_y, k_z) = (*k_y, *k_z);
-        if k_y > MAX_RICE_PARAMETER || k_z > MAX_RICE_PARAMETER {
-            return Err(CodecError::ParameterRange);
-        }
-        let mut bits = BitReader {
-            bytes: &stream[..stream.len().min(MAX_ENCODED_BYTES - 2)],
-            bits: 0,
-        };
-        let mut y_codes = [0; NORM_TERMINAL_ROWS];
-        for code in &mut y_codes {
-            *code = bits.pull_code(k_y)?;
-        }
-        let mut z_codes = [0; RESIDUAL_WIDTH];
-        for code in &mut z_codes {
-            *code = bits.pull_code(k_z)?;
-        }
-        let used = bits.bits.div_ceil(8);
-        while !bits.bits.is_multiple_of(8) {
-            if bits.pull()? {
-                return Err(CodecError::Padding);
-            }
-        }
-        if k_y != optimal_parameter(&y_codes) || k_z != optimal_parameter(&z_codes) {
-            return Err(CodecError::NonCanonicalParameter);
-        }
+        let mut remaining = *reader;
+        let (y_codes, z_codes) =
+            decode_codes::<NORM_TERMINAL_ROWS, RESIDUAL_WIDTH>(&mut remaining, MAX_ENCODED_BYTES)?;
         let mut y = [F::from_u64(0); NORM_TERMINAL_ROWS];
         for (value, &code) in y.iter_mut().zip(&y_codes) {
             *value = unzigzag(code, HALF_MODULUS, 1).ok_or(CodecError::OutputRange)?;
@@ -259,9 +221,61 @@ impl ProjectionOutputs {
             *value =
                 unzigzag(code, RESIDUAL_QUOTIENT_BOUND, FALCON_Q).ok_or(CodecError::OutputRange)?;
         }
-        *reader = &stream[used..];
+        *reader = remaining;
         Ok(Self { y, z })
     }
+}
+
+pub(super) fn encode_codes(y: &[u64], z: &[u64], buffer: &mut Vec<u8>) {
+    let (k_y, k_z) = (optimal_parameter(y), optimal_parameter(z));
+    buffer.extend_from_slice(&[k_y, k_z]);
+    let mut writer = BitWriter {
+        bytes: Vec::new(),
+        bits: 0,
+    };
+    for &code in y {
+        writer.push_code(code, k_y);
+    }
+    for &code in z {
+        writer.push_code(code, k_z);
+    }
+    buffer.extend_from_slice(&writer.bytes);
+}
+
+pub(super) fn decode_codes<const Y: usize, const Z: usize>(
+    reader: &mut &[u8],
+    max_bytes: usize,
+) -> Result<([u64; Y], [u64; Z]), CodecError> {
+    let [k_y, k_z, stream @ ..] = *reader else {
+        return Err(CodecError::Truncated);
+    };
+    let (k_y, k_z) = (*k_y, *k_z);
+    if k_y > MAX_RICE_PARAMETER || k_z > MAX_RICE_PARAMETER {
+        return Err(CodecError::ParameterRange);
+    }
+    let mut bits = BitReader {
+        bytes: &stream[..stream.len().min(max_bytes - 2)],
+        bits: 0,
+    };
+    let mut y = [0; Y];
+    let mut z = [0; Z];
+    for code in &mut y {
+        *code = bits.pull_code(k_y)?;
+    }
+    for code in &mut z {
+        *code = bits.pull_code(k_z)?;
+    }
+    let used = bits.bits.div_ceil(8);
+    while !bits.bits.is_multiple_of(8) {
+        if bits.pull()? {
+            return Err(CodecError::Padding);
+        }
+    }
+    if k_y != optimal_parameter(&y) || k_z != optimal_parameter(&z) {
+        return Err(CodecError::NonCanonicalParameter);
+    }
+    *reader = &stream[used..];
+    Ok((y, z))
 }
 
 #[cfg(test)]

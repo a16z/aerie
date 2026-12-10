@@ -44,7 +44,7 @@ pub struct AggregateProveMetrics {
     pub protocol: PcsStageMetrics,
 }
 
-fn prepare_witness<P: AggregationParams>(
+pub(crate) fn prepare_witness<P: AggregationParams>(
     statement: &AggregationStatement<P>,
     witness: &AggregationWitness<P>,
 ) -> Result<FalconPreparedWitness, Error> {

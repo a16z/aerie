@@ -37,6 +37,44 @@ use crate::AggregationError as Error;
 use super::grouped::{catalog, own_profile, plan, GroupedProver};
 use super::GroupHandle;
 
+#[cfg(test)]
+#[test]
+#[ignore = "checks aggregate schedule search outside ordinary unit tests"]
+fn balanced_group_schedule() {
+    use aerie_falcon::protocol::projection::balanced::MASK_VARS;
+
+    for (degree, records) in [
+        (FalconDegree::Falcon512, 16),
+        (FalconDegree::Falcon1024, 16),
+        (FalconDegree::Falcon512, 65536),
+        (FalconDegree::Falcon1024, 65536),
+    ] {
+        let manifest = CommitmentManifest::for_batch_of(degree, records).unwrap();
+        let [s1, slack, s2, budget] = aerie_falcon::protocol::pcs::zk::group_layouts(&manifest)
+            .map(ScheduleLookupKey::single);
+        let producer = ZkOpeningSchedule::from_config(AkitaZkConfig::new(3, 7, 13, 256).unwrap());
+        let s1 = plan::<MainSource>(&s1, &[], Some(producer)).unwrap();
+        let slack = plan::<MainSource>(&slack, &[], Some(producer)).unwrap();
+        let s2 = plan::<BudgetSource>(&s2, &[], Some(producer)).unwrap();
+        let budget = plan::<BudgetSource>(&budget, &[], Some(producer)).unwrap();
+        let pre = vec![
+            own_profile(&s1),
+            own_profile(&slack),
+            own_profile(&s2),
+            own_profile(&budget),
+        ];
+        let key = ScheduleLookupKey {
+            precommitteds: pre,
+            ..ScheduleLookupKey::single(PolynomialGroupLayout::new(MASK_VARS, 5))
+        };
+        let main = MainSource::committed_source_contract().unwrap();
+        let budget = BudgetSource::committed_source_contract().unwrap();
+        let opening = ZkOpeningSchedule::from_config(opening_config(degree, records).unwrap());
+        plan::<MainSource>(&key, &[main, main, budget, budget], Some(opening)).unwrap();
+        eprintln!("admitted Balanced five-group schedule for {degree:?} at {records}");
+    }
+}
+
 /// Hiding root commitments plus the private backend handles needed to open.
 pub struct FalconZkCommitted {
     pub commitments: FalconZkCommitments,
@@ -201,18 +239,18 @@ impl FalconZkProver {
     }
 }
 
-type Backend = akita_pcs::CpuBackend<BaseField, OpeningField>;
+pub(super) type Backend = akita_pcs::CpuBackend<BaseField, OpeningField>;
 
-struct CompletionProver {
+pub(super) struct CompletionProver {
     z: TrustedScheduleCatalog<CompletionFp64Z26>,
     aux: TrustedScheduleCatalog<CompletionFp64Aux2>,
     setup: akita_pcs::AkitaProverSetup<BaseField>,
     backend: Backend,
-    verifier: FalconZkCompletionVerifier,
+    pub(super) verifier: FalconZkCompletionVerifier,
 }
 
 impl CompletionProver {
-    fn new(nu_z: usize, nu_aux: usize) -> Result<Self, AkitaError> {
+    pub(super) fn new(nu_z: usize, nu_aux: usize) -> Result<Self, AkitaError> {
         let z = plan::<CompletionFp64Z26>(
             &ScheduleLookupKey::single(PolynomialGroupLayout::new(nu_z, 1)),
             &[],
@@ -254,7 +292,24 @@ impl CompletionProver {
         })
     }
 
-    fn pcs<'a>(
+    pub(super) fn prefixes(
+        &self,
+    ) -> Result<akita_prover::SetupPrefixProverRegistry<BaseField, GroupHandle>, AkitaError> {
+        let row = self
+            .aux
+            .catalog()
+            .rows()
+            .next()
+            .ok_or(AkitaError::InvalidProof)?;
+        let ids = required_setup_prefix_slot_ids_for_schedule(
+            row.schedule(),
+            &row.profiles().opening_layout()?,
+        )?;
+        self.backend
+            .import_setup_prefixes(&self.setup.prefix_slots, &ids)
+    }
+
+    pub(super) fn pcs<'a>(
         &'a self,
         prefixes: &'a akita_prover::SetupPrefixProverRegistry<BaseField, GroupHandle>,
     ) -> impl CompletionPcsProver<

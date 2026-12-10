@@ -175,7 +175,11 @@ pub fn verify_aggregate_impl<P: AggregationParams>(
         decode_ns,
         // The header's parameter-set byte must name `P`; the decoder checks
         // it before parsing anything after it.
-        wire::decode_pcs_proof(P::DEGREE_ID, proof)?
+        wire::decode_pcs_proof_with_counts(
+            P::DEGREE_ID,
+            proof,
+            Some(&verifier_setup.commitment_counts()?)
+        )?
     );
     debug_assert_eq!(decoded.records, records);
     let mut hashed_keys_ns = 0;

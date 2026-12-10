@@ -12,7 +12,7 @@ use crate::protocol::manifest::{GroupRole, PcsFamily};
 use crate::protocol::source_tables::{slack_group, SourceTables};
 use crate::protocol::zero_extension::pcs_length;
 use crate::protocol::{AggregationParams, FalconWitness};
-use crate::substrate::{BaseField, Width14Config, Width4Config};
+use crate::substrate::BaseField;
 
 /// One committed group: the transcript payload, the committed group, the
 /// retained handle the opening reuses, and the commit wall time.
@@ -28,25 +28,32 @@ pub(super) struct PreparedCommitment {
 fn commit_polynomials(
     setup: &ProverCore,
     polynomials: Vec<DensePoly<BaseField>>,
-    width14: bool,
+    role: GroupRole,
     context: GroupContext<'_>,
 ) -> Result<(CommittedGroup<BaseField>, GroupHandle), AkitaError> {
     let backend = &setup.backend;
     let source = tracing::info_span!(
         "v1.commit.group.import_source",
-        width = if width14 { 14 } else { 4 }
+        width = if matches!(role, GroupRole::S1 | GroupRole::Slack) {
+            14
+        } else {
+            4
+        }
     )
     .in_scope(|| backend.import_source(polynomials))?;
     let out = tracing::info_span!(
         "v1.commit.group.backend_commit",
-        width = if width14 { 14 } else { 4 }
-    )
-    .in_scope(|| {
-        if width14 {
-            backend.commit(Width14Config::catalog()?, &source, context)
+        width = if matches!(role, GroupRole::S1 | GroupRole::Slack) {
+            14
         } else {
-            backend.commit(Width4Config::catalog()?, &source, context)
+            4
         }
+    )
+    .in_scope(|| match role {
+        GroupRole::S1 => backend.commit(&setup.s1, &source, context),
+        GroupRole::Slack => backend.commit(&setup.slack, &source, context),
+        GroupRole::S2Sources => backend.commit(&setup.s2, &source, context),
+        GroupRole::Budget => backend.commit(&setup.batch, &source, context),
     })?;
     Ok((out.committed_group, out.private_handle))
 }
@@ -93,7 +100,7 @@ pub(super) fn commit_group(
         let polynomials =
             tracing::info_span!("v1.commit.group.materialize").in_scope(|| cells.polynomials())?;
         let (committed, handle) = tracing::info_span!("v1.commit.group.pcs")
-            .in_scope(|| commit_polynomials(setup, polynomials, width14, context))?;
+            .in_scope(|| commit_polynomials(setup, polynomials, role, context))?;
         let payload = tracing::info_span!("v1.commit.group.serialize")
             .in_scope(|| serialized_commitment(committed.commitment()))?;
         Ok::<_, Error>(PreparedCommitment {

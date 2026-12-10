@@ -16,5 +16,8 @@ pub use aerie_falcon::{
 #[cfg(feature = "internals")]
 pub use aerie_falcon::{verify_aggregate_measured, AggregateVerifyMetrics};
 
+pub use aerie_falcon::protocol::pcs::aggregate_zk::{
+    verify_aggregate_zk, FalconAggregateZkProof, FalconAggregateZkVerifier,
+};
 /// Verifier and public setup types for standalone Q64 + Ext2 Falcon PCS.
 pub use aerie_falcon::protocol::pcs::zk;

@@ -5,6 +5,9 @@ use crate::substrate::{BaseField, OpeningField};
 use crate::AggregationError as Error;
 use akita_pcs::CommitmentHandle;
 
+#[cfg(all(test, feature = "pcs-bench"))]
+mod aggregate_bench;
+pub mod aggregate_zk;
 mod commit;
 mod group;
 mod grouped;
@@ -17,6 +20,7 @@ mod setup;
 pub mod zk;
 
 use aerie_falcon::protocol::pcs::serialized_commitment;
+#[cfg(test)]
 use aerie_falcon::protocol::pcs::verifier_group_profiles_of;
 #[cfg(any(test, feature = "internals"))]
 pub use aerie_falcon::protocol::pcs::{verify, VerifiedOpening};
