@@ -43,7 +43,7 @@ struct PiopOutput {
     stage3_ns: u128,
 }
 
-/// Prove the complete version 1 protocol with real commitments, building
+/// Prove the Falcon aggregation protocol with real commitments, building
 /// a one-off setup for the witness's parameter set and record count.
 #[cfg(any(test, feature = "internals"))]
 pub fn prove(
@@ -373,10 +373,13 @@ pub(super) fn prove_prepared_impl(
             "committed group differs from its catalog profile",
         ));
     }
-    Width4Config::catalog()?.resolve_profiles(&CommittedGroupBatchProfile {
-        final_group: *final_group.profile(),
-        precommitteds: setup.precommitted.as_slice().to_vec(),
-    })?;
+    Width4Config::catalog()?.resolve_profiles(
+        &CommittedGroupBatchProfile {
+            final_group: *final_group.profile(),
+            precommitteds: setup.precommitted.as_slice().to_vec(),
+        },
+        0,
+    )?;
     let commitment_bytes = groups
         .iter()
         .map(|group| group.commitment().compressed_size())

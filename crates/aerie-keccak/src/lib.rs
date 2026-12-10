@@ -40,7 +40,7 @@ impl CShake256 {
     /// Initialize cSHAKE256 with a function name and nonempty customization.
     #[must_use]
     pub fn new(function_name: &[u8], customization: &[u8]) -> Self {
-        assert!(!customization.is_empty());
+        assert_ne!(customization, []);
         Self::from_prefix(function_name, customization)
     }
 
@@ -434,7 +434,7 @@ where
             batch.permute();
             for (lane, state) in batch.states.iter().enumerate() {
                 let mut output = [0_u8; SHAKE256_OUTPUT_64_BYTES];
-                for (chunk, word) in output.chunks_exact_mut(8).zip(state) {
+                for (chunk, word) in output.as_chunks_mut::<8>().0.iter_mut().zip(state) {
                     chunk.copy_from_slice(&word.to_le_bytes());
                 }
                 (self.write)(group * width + lane, &output);
@@ -452,7 +452,7 @@ impl<B: Backend> Shake256StateBatch<B> {
         debug_assert_eq!(outputs.len(), B::ParSize1600::USIZE);
         self.permute();
         for (state, output) in self.states.iter().zip(outputs) {
-            for (chunk, word) in output.chunks_exact_mut(8).zip(state) {
+            for (chunk, word) in output.as_chunks_mut::<8>().0.iter_mut().zip(state) {
                 chunk.copy_from_slice(&word.to_le_bytes());
             }
         }
@@ -462,12 +462,12 @@ impl<B: Backend> Shake256StateBatch<B> {
 fn shake256_64_scalar<B: Backend>(input: &[u8]) -> [u8; SHAKE256_OUTPUT_64_BYTES] {
     let mut state = State1600::default();
     let permutation = B::get_f1600();
-    let mut chunks = input.chunks_exact(SHAKE256_RATE_BYTES);
-    for block in &mut chunks {
+    let (blocks, tail) = input.as_chunks::<SHAKE256_RATE_BYTES>();
+    for block in blocks {
         xor_rate_bytes(&mut state, block);
         permutation(&mut state);
     }
-    pad(&mut state, chunks.remainder(), SHAKE_SUFFIX);
+    pad(&mut state, tail, SHAKE_SUFFIX);
     permutation(&mut state);
     let rate = rate_bytes(&state);
     rate[..SHAKE256_OUTPUT_64_BYTES]
@@ -497,7 +497,7 @@ pub fn customized_chaining_values(
     function_name: &[u8],
     customization: &[u8],
 ) -> Vec<ParallelHash256ChainingValue> {
-    assert!(!customization.is_empty());
+    assert_ne!(customization, []);
     let mut prefix = Vec::new();
     cshake_prefix(function_name, customization, |bytes| {
         prefix.extend_from_slice(bytes);
@@ -783,11 +783,10 @@ fn xor_rate_bytes_at(state: &mut State1600, mut position: usize, mut bytes: &[u8
         position += 1;
         bytes = rest;
     }
-    let mut words = bytes.chunks_exact(8);
-    for (word, chunk) in state[position / 8..].iter_mut().zip(&mut words) {
-        *word ^= u64::from_le_bytes(chunk.try_into().expect("an eight-byte chunk"));
+    let (words, tail) = bytes.as_chunks::<8>();
+    for (word, chunk) in state[position / 8..].iter_mut().zip(words) {
+        *word ^= u64::from_le_bytes(*chunk);
     }
-    let tail = words.remainder();
     let word = (position + bytes.len() - tail.len()) / 8;
     for (offset, &byte) in tail.iter().enumerate() {
         state[word] ^= u64::from(byte) << (8 * offset);
@@ -798,7 +797,7 @@ fn xor_rate_bytes_at(state: &mut State1600, mut position: usize, mut bytes: &[u8
 #[inline]
 fn rate_bytes(state: &State1600) -> [u8; SHAKE256_RATE_BYTES] {
     let mut bytes = [0_u8; SHAKE256_RATE_BYTES];
-    for (chunk, word) in bytes.chunks_exact_mut(8).zip(state) {
+    for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(state) {
         chunk.copy_from_slice(&word.to_le_bytes());
     }
     bytes

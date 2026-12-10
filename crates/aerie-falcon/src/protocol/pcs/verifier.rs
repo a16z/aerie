@@ -2,7 +2,7 @@
 
 use akita_params::{BasisMode, OpeningScheduleSelection};
 use akita_types::{CommittedGroup, GroupBatchStatement, OpeningClaims, PolynomialGroupClaims};
-use akita_verifier::AkitaVerifier;
+use akita_verifier::{AkitaVerifier, SetupPolicy};
 
 use super::serialized_commitment;
 use super::setup::group_cells_of;
@@ -30,7 +30,7 @@ struct ReducedClaims {
     stage_verify_ns: u128,
 }
 
-/// Verify the complete version 1 protocol from public inputs and wire data.
+/// Verify the Falcon aggregation protocol from public inputs and wire data.
 ///
 /// Every group profile and the schedule selection are re-derived from the
 /// statement shape and the generated catalogs; only commitment payloads
@@ -95,6 +95,7 @@ where
                 GroupBatchStatement::new(reduced.selection, claims)
                     .map_err(|_| Error::MalformedProof(MalformedProof::CommitmentShape))?,
                 BasisMode::Lagrange,
+                SetupPolicy::Check(None),
             )
             .map_err(|_| Error::ProofRejected {
                 stage: RejectionStage::PcsOpening,
@@ -165,8 +166,10 @@ where
         .into_iter()
         .zip(precommitted)
         .map(|(profile, commitment)| CommittedGroup::new(profile, commitment.clone()))
-        .collect();
-    let final_group = CommittedGroup::new(final_profile, final_commitment.clone());
+        .collect::<Result<_, _>>()
+        .map_err(|_| Error::MalformedProof(MalformedProof::CommitmentShape))?;
+    let final_group = CommittedGroup::new(final_profile, final_commitment.clone())
+        .map_err(|_| Error::MalformedProof(MalformedProof::CommitmentShape))?;
 
     let instance = verifier_instance(public, &manifest, opening_selection, verifier)?;
     let mut bound = VerifierProtocolTranscript::new(&manifest, &instance, &proof.piop_work)?;

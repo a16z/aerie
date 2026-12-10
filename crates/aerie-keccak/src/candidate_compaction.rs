@@ -103,7 +103,7 @@ pub fn compact_centered_rate_5q<const MODULUS: u16>(
         return unsafe { aarch64::compact_centered_rate_neon::<MODULUS>(rate, row, filled) };
     }
     let mut bytes = [0_u8; 8 * RATE_WORDS];
-    for (chunk, word) in bytes.chunks_exact_mut(8).zip(rate) {
+    for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(rate) {
         chunk.copy_from_slice(&word.to_le_bytes());
     }
     filled + compact_centered_be_u16_5q::<MODULUS>(&bytes, &mut row[filled..])
@@ -114,8 +114,8 @@ fn compact_centered_u16_scalar<const MODULUS: u16>(input: &[u8], output: &mut [i
     let bound = MODULUS * 5;
     let half = (MODULUS - 1) / 2;
     let mut count = 0;
-    for word in input.chunks_exact(2) {
-        let value = u16::from_be_bytes([word[0], word[1]]);
+    for word in input.as_chunks::<2>().0 {
+        let value = u16::from_be_bytes(*word);
         if value < bound {
             let quotient = (u32::from(value) + u32::from(half)) / u32::from(MODULUS);
             let quotient = i32::try_from(quotient).expect("accepted quotient is at most five");

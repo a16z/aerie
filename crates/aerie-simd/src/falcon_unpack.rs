@@ -154,8 +154,10 @@ impl KeyUnpackPlan {
 
 fn unpack_scalar(payload: &[u8], out: &mut [i16]) {
     for (block, slots) in payload
-        .chunks_exact(BLOCK_BYTES)
-        .zip(out.chunks_exact_mut(BLOCK_RESIDUES))
+        .as_chunks::<BLOCK_BYTES>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<BLOCK_RESIDUES>().0)
     {
         let word = block
             .iter()

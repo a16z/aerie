@@ -272,6 +272,7 @@ pub fn verifier_group_profiles_of(
         ));
     }
     let key = ScheduleLookupKey {
+        root_accumulated_setup_prefix_len: 0,
         final_group: layout(final_group),
         precommitteds: precommits.clone(),
     };

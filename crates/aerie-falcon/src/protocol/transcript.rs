@@ -1,28 +1,21 @@
-//! Native Spongefish transcript and the version-1 PIOP event registry.
+//! Falcon PIOP replay over the Jolt transcript and Spongefish.
 //!
 //! Registry metadata checks local order and shape without being absorbed.
 //! The bound shape, fixed-width fields, canonical Rice section and canonical
-//! nonces determine payload boundaries. Spongefish streams adjacent absorbs
-//! and binds consumed squeeze lengths on the next absorb.
-//! Wire version 1 is frozen: incompatible transcript or encoding changes
-//! require a new wire version. Proof interchange requires the same pinned
-//! implementation and profile.
+//! nonces determine wire boundaries. Each absorb uses Jolt’s byte-string
+//! framing, and each grinding step uses Jolt’s eight-byte check.
 
-use akita_transcript::{
-    grinding_predicate_accepts, nonce_max_bytes, NonceAtom, ProtocolContextRecord,
-    ProtocolMessageKind, ProtocolSiteId, TranscriptSponge, GRINDING_NONCE_SLACK_BITS,
-};
+use akita_params::COMPRESSION_TARGET_BYTES;
+use akita_transcript::{nonce_encoded_len, NonceAtom, TranscriptSponge, GRINDING_NONCE_SLACK_BITS};
 use jolt_field::{CanonicalEncoding, ExtField};
-use spongefish::{
-    DomainSeparator, DuplexSpongeInterface, Encoding, NargDeserialize, VerifierState,
-    WithoutInstance,
-};
-use std::num::NonZeroU8;
+use jolt_transcript::{protocol_tag, verifier_transcript, Transcript};
+use spongefish::{DuplexSpongeInterface, NargReader, VerifierState};
 
 use super::{
     grinding::PiopGrindingPlan,
     instance::{BINDING_PREFIX_BYTES, INSTANCE_BYTES, MANIFEST_SUFFIX_RANGE},
     manifest::{CommitmentManifest, GroupRole},
+    pcs::COMPRESSED_COMMITMENT_COEFFICIENTS,
     stage::StageShapes,
     FalconDegree,
 };
@@ -56,19 +49,8 @@ pub const STAGE3_GAMMA_SITE: &str = "aerie/falcon/v1/stage3/gamma";
 #[doc(hidden)]
 pub const STAGE3_TERMINAL_SITE: &str = "aerie/falcon/v1/stage3/terminal";
 
-/// Spongefish protocol tag for Aerie's PIOP stream, zero-padded to 64 bytes.
-pub const PIOP_PROTOCOL_TAG: [u8; 64] = protocol_tag();
-
-const fn protocol_tag() -> [u8; 64] {
-    let source = b"aerie/falcon/v1/piop/blake2b";
-    let mut tag = [0; 64];
-    let mut index = 0;
-    while index < source.len() {
-        tag[index] = source[index];
-        index += 1;
-    }
-    tag
-}
+/// Caller tag for the Falcon PIOP session under jolt-transcript.
+pub const PIOP_PROTOCOL_TAG: [u8; 32] = protocol_tag(b"aerie/falcon/v2/piop/blake2b");
 
 /// Transcript errors indicate a local protocol replay mismatch or an
 /// impossible native sampling failure.
@@ -90,9 +72,6 @@ pub enum TranscriptOrderError {
     WorkSchedule,
     /// The bounded prover nonce search exhausted its candidates.
     WorkSearch { difficulty: u8 },
-    /// A committed prover nonce differs from its searched predicate.
-    WorkReplay { difficulty: u8 },
-    /// The pinned sampler rejected a field encoding configuration.
     /// A required suffix of the registry was not consumed.
     Incomplete { index: usize },
 }
@@ -118,10 +97,6 @@ impl core::fmt::Display for TranscriptOrderError {
             Self::WorkSearch { difficulty } => write!(
                 formatter,
                 "proof-of-work search exhausted at difficulty {difficulty}"
-            ),
-            Self::WorkReplay { difficulty } => write!(
-                formatter,
-                "proof-of-work replay differs at difficulty {difficulty}"
             ),
             Self::Incomplete { index } => {
                 write!(formatter, "transcript ended before event {index}")
@@ -197,7 +172,13 @@ impl EventCursor {
             "aerie/falcon/v1/commit/s2-sources",
             "aerie/falcon/v1/commit/budget",
         ] {
-            push_absorb(&mut events, site, PROOF_KIND, 16, 128);
+            push_absorb(
+                &mut events,
+                site,
+                PROOF_KIND,
+                COMPRESSED_COMMITMENT_COEFFICIENTS,
+                COMPRESSION_TARGET_BYTES,
+            );
         }
         push_challenge(&mut events, PROJECTION_SEED_SITE, 1, 32, 0);
         events.push(RegistryEvent {
@@ -368,59 +349,16 @@ fn push_round(
     push_challenge(events, &challenge_site, 1, 16, difficulty);
 }
 
-#[derive(Clone, Copy)]
-#[doc(hidden)]
-pub struct LengthPrefixedBytes<'a>(pub &'a [u8]);
-
-impl Encoding<[u8]> for LengthPrefixedBytes<'_> {
-    fn encode(&self) -> impl AsRef<[u8]> {
-        let mut bytes = Vec::with_capacity(8 + self.0.len());
-        bytes.extend_from_slice(&(self.0.len() as u64).to_le_bytes());
-        bytes.extend_from_slice(self.0);
-        bytes
-    }
-}
-
 /// Native transcript adapter implemented independently by each role.
 #[doc(hidden)]
 pub trait NativeState {
     fn public_message(&mut self, bytes: &[u8]);
-    // Rejection-samples eight squeezed bytes, as Akita's spongefish sampler
-    // does. Akita's `transcript-keccak` sampler also absorbs an attempt count
-    // and is not reproduced here; that feature must stay off.
     fn sample_base(&mut self) -> Result<BaseField, TranscriptOrderError> {
         sample_base_by(|bytes| self.squeeze(bytes))
     }
     fn sponge_clone(&self) -> TranscriptSponge;
     fn squeeze(&mut self, bytes: &mut [u8]);
-    fn acquire_work_nonce(
-        &mut self,
-        difficulty: u8,
-        nonce_bits: u8,
-        nonce_limit: u64,
-    ) -> Result<(NonceAtom, Option<[u8; 32]>), TranscriptOrderError>;
-    fn work_context(&mut self, _record: ProtocolContextRecord) {}
-    fn emit_work_nonce(&mut self, nonce: NonceAtom);
-    fn apply_work(&mut self, difficulty: u8) -> Result<(), TranscriptOrderError> {
-        let (nonce_bits, nonce_limit) = work_nonce_range(difficulty)?;
-        let nonzero_difficulty =
-            NonZeroU8::new(difficulty).ok_or(TranscriptOrderError::WorkSchedule)?;
-        let (nonce, preview) = self.acquire_work_nonce(difficulty, nonce_bits, nonce_limit)?;
-        let (nonce_record, predicate_record) = work_context_records(difficulty, nonce_bits);
-        self.work_context(nonce_record);
-        self.emit_work_nonce(nonce);
-        self.work_context(predicate_record);
-        let mut predicate = [0; 32];
-        self.squeeze(&mut predicate);
-        if preview.is_some_and(|preview| predicate != preview) {
-            return Err(TranscriptOrderError::WorkReplay { difficulty });
-        }
-        if !grinding_predicate_accepts(&predicate, nonzero_difficulty) {
-            return Err(TranscriptOrderError::InvalidWork { difficulty });
-        }
-        Ok(())
-    }
-    fn check_work_eof(&self) -> Result<(), TranscriptOrderError>;
+    fn apply_work(&mut self, difficulty: u8) -> Result<(), TranscriptOrderError>;
 }
 
 #[doc(hidden)]
@@ -430,9 +368,7 @@ pub struct NativeVerifier {
     next: usize,
 }
 
-#[cfg(any(test, feature = "internals"))]
 impl NativeVerifier {
-    /// Wrap an independent verifier state for nonce-validation tests.
     #[doc(hidden)]
     #[must_use]
     pub fn from_state(state: VerifierState<'static, TranscriptSponge>, work: &[u8]) -> Self {
@@ -442,10 +378,20 @@ impl NativeVerifier {
             next: 0,
         }
     }
+
+    #[doc(hidden)]
+    pub fn check_work_eof(&self) -> Result<(), TranscriptOrderError> {
+        if self.next == self.work.len() {
+            Ok(())
+        } else {
+            Err(TranscriptOrderError::TrailingBytes)
+        }
+    }
 }
+
 impl NativeState for NativeVerifier {
     fn public_message(&mut self, bytes: &[u8]) {
-        self.state.public_message(bytes);
+        self.state.append_bytes(bytes);
     }
 
     fn sponge_clone(&self) -> TranscriptSponge {
@@ -456,81 +402,34 @@ impl NativeState for NativeVerifier {
         self.state.duplex_sponge_state.squeeze(bytes);
     }
 
-    fn acquire_work_nonce(
-        &mut self,
-        _difficulty: u8,
-        _nonce_bits: u8,
-        nonce_limit: u64,
-    ) -> Result<(NonceAtom, Option<[u8; 32]>), TranscriptOrderError> {
-        let mut cursor = self
-            .work
-            .get(self.next..)
-            .ok_or(TranscriptOrderError::NonceEncoding)?;
-        let initial_len = cursor.len();
-        let nonce = NonceAtom::deserialize_from_narg(&mut cursor)
-            .map_err(|_| TranscriptOrderError::NonceEncoding)?;
-        let value = nonce.into_inner();
-        if u64::from(value) >= nonce_limit {
-            return Err(TranscriptOrderError::NonceEncoding);
-        }
-        self.next += initial_len - cursor.len();
-        Ok((nonce, None))
-    }
-
-    fn emit_work_nonce(&mut self, nonce: NonceAtom) {
-        self.state.public_message(&nonce);
-    }
-
-    fn check_work_eof(&self) -> Result<(), TranscriptOrderError> {
-        if self.next == self.work.len() {
-            Ok(())
-        } else {
-            Err(TranscriptOrderError::TrailingBytes)
-        }
+    fn apply_work(&mut self, difficulty: u8) -> Result<(), TranscriptOrderError> {
+        let mut remaining = &self.work[self.next..];
+        let nonce = decode_work_nonce(&mut remaining, difficulty)?;
+        self.state
+            .check_public_grind(u32::from(difficulty), Some(u64::from(nonce)))
+            .map_err(|_| TranscriptOrderError::InvalidWork { difficulty })?;
+        self.next = self.work.len() - remaining.len();
+        Ok(())
     }
 }
 
-pub(crate) fn work_nonce_limit(difficulty: u8) -> Result<u64, TranscriptOrderError> {
-    work_nonce_range(difficulty).map(|(_, limit)| limit)
-}
-
-fn work_nonce_range(difficulty: u8) -> Result<(u8, u64), TranscriptOrderError> {
+pub(crate) fn decode_work_nonce(
+    reader: &mut &[u8],
+    difficulty: u8,
+) -> Result<u32, TranscriptOrderError> {
     let nonce_bits = difficulty
         .checked_add(GRINDING_NONCE_SLACK_BITS)
+        .filter(|bits| *bits <= u32::BITS as u8)
         .ok_or(TranscriptOrderError::WorkSchedule)?;
-    let nonce_limit = 1_u64
-        .checked_shl(u32::from(nonce_bits))
-        .ok_or(TranscriptOrderError::WorkSchedule)?;
-    Ok((nonce_bits, nonce_limit))
-}
-
-#[doc(hidden)]
-#[must_use]
-pub fn work_context_records(
-    difficulty: u8,
-    nonce_bits: u8,
-) -> (ProtocolContextRecord, ProtocolContextRecord) {
-    let site = ProtocolSiteId {
-        family: u32::from_le_bytes(*b"PIOP"),
-        detail: u32::from(difficulty),
-        ..ProtocolSiteId::default()
-    };
-    (
-        ProtocolContextRecord::new(
-            site.to_bytes(),
-            ProtocolMessageKind::GrindingNonce as u32,
-            1,
-            nonce_max_bytes(nonce_bits) as u64,
-            0,
-        ),
-        ProtocolContextRecord::new(
-            site.to_bytes(),
-            ProtocolMessageKind::GrindingPredicate as u32,
-            0,
-            0,
-            32,
-        ),
-    )
+    let nonce = NargReader::new(reader)
+        .read::<NonceAtom>()
+        .map_err(|_| TranscriptOrderError::NonceEncoding)?
+        .into_inner();
+    if u64::from(nonce) >= (1_u64 << nonce_bits) {
+        return Err(TranscriptOrderError::NonceEncoding);
+    }
+    *reader = &reader[nonce_encoded_len(nonce)..];
+    Ok(nonce)
 }
 
 /// Shared registry cursor, framing, sampler and work-validation state machine.
@@ -662,16 +561,8 @@ impl VerifierProtocolTranscript {
         work: &[u8],
     ) -> Result<Self, TranscriptOrderError> {
         let digest = crate::protocol::instance::digest(INSTANCE_LABEL.as_bytes(), record);
-        let session = LengthPrefixedBytes(crate::PROTOCOL_DOMAIN);
-        let instance = LengthPrefixedBytes(&digest);
-        let domain = DomainSeparator::<WithoutInstance>::new(PIOP_PROTOCOL_TAG)
-            .session(session)
-            .instance(&instance);
-        let state = NativeVerifier {
-            state: domain.to_verifier(TranscriptSponge::default(), &[]),
-            work: work.to_vec(),
-            next: 0,
-        };
+        let state =
+            NativeVerifier::from_state(verifier_transcript(&PIOP_PROTOCOL_TAG, &digest, &[]), work);
         Ok(Self {
             core: TranscriptCore::new(manifest, record, record, state)?,
         })
@@ -683,8 +574,12 @@ impl VerifierProtocolTranscript {
         role: GroupRole,
         payload: &[u8],
     ) -> Result<(), TranscriptOrderError> {
-        self.core
-            .absorb(PROOF_KIND, commitment_site(role), 16, payload)
+        self.core.absorb(
+            PROOF_KIND,
+            commitment_site(role),
+            COMPRESSED_COMMITMENT_COEFFICIENTS,
+            payload,
+        )
     }
 
     /// Sample the 32-byte clear-projection seed after all four commitments.
@@ -801,17 +696,10 @@ pub struct TestTranscript {
 impl TestTranscript {
     #[must_use]
     pub fn new(label: &[u8]) -> Self {
-        let session = LengthPrefixedBytes(b"aerie/falcon/test");
-        let instance = LengthPrefixedBytes(label);
-        let domain = DomainSeparator::<WithoutInstance>::new(PIOP_PROTOCOL_TAG)
-            .session(session)
-            .instance(&instance);
+        let session = protocol_tag(b"aerie/falcon/test");
+        let state = verifier_transcript(&session, &jolt_transcript::BytesMsg(label), &[]);
         Self {
-            state: NativeVerifier {
-                state: domain.to_verifier(TranscriptSponge::default(), &[]),
-                work: Vec::new(),
-                next: 0,
-            },
+            state: NativeVerifier::from_state(state, &[]),
         }
     }
 }
@@ -871,21 +759,8 @@ mod tests {
             self.consumed_bytes += 8;
         }
 
-        fn acquire_work_nonce(
-            &mut self,
-            _difficulty: u8,
-            _nonce_bits: u8,
-            _nonce_limit: u64,
-        ) -> Result<(NonceAtom, Option<[u8; 32]>), TranscriptOrderError> {
+        fn apply_work(&mut self, _difficulty: u8) -> Result<(), TranscriptOrderError> {
             unreachable!("the injected sampler fixture has zero difficulty")
-        }
-
-        fn emit_work_nonce(&mut self, _nonce: NonceAtom) {
-            unreachable!("the injected sampler fixture has zero difficulty")
-        }
-
-        fn check_work_eof(&self) -> Result<(), TranscriptOrderError> {
-            Ok(())
         }
     }
 
@@ -932,7 +807,7 @@ mod tests {
                 "aerie/falcon/v1/commit/s2-sources",
                 "aerie/falcon/v1/commit/budget",
             ] {
-                expected.push((site.to_owned(), 1, 16, 128));
+                expected.push((site.to_owned(), 1, 32, 256));
             }
             expected.extend([
                 (PROJECTION_SEED_SITE.to_owned(), 2, 1, 32),

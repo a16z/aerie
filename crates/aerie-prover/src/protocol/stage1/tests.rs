@@ -2,7 +2,7 @@ use crate::protocol::projection::{ProjectionOutputs, OUTPUT_COUNT};
 use crate::StatementMismatch;
 use aerie_falcon_statement::DirectParams;
 use aerie_falcon_witness::DirectRow;
-use jolt_field::{One as _, Ring as _};
+use jolt_field::Ring as _;
 
 use crate::protocol::manifest::{CommitmentManifest, GroupRole};
 use crate::protocol::projection;

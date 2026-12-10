@@ -214,7 +214,9 @@ fn backward_into_rest(core: &Core, input: &[E], out: &mut [E], offset: usize, wi
         fiber.resize(core.cols, E::zero());
         backward_fiber(core, index.as_ref(), input, fiber, tables);
         for (rest, channels) in out
-            .chunks_exact_mut(FIRST_CHANNELS)
+            .as_chunks_mut::<FIRST_CHANNELS>()
+            .0
+            .iter_mut()
             .zip(fiber.chunks_exact(width))
         {
             rest[offset..offset + width].copy_from_slice(channels);
@@ -311,7 +313,9 @@ pub fn rest_weights(cores: &ProjectionCores, geometry: &Geometry, lambda: &[E]) 
     let mut out = vec![E::zero(); fibers * FIRST_CHANNELS];
     for group in 0..NORM_GROUPS {
         let mut table: Vec<E> = concatenated
-            .chunks_exact(NORM_CHANNELS)
+            .as_chunks::<NORM_CHANNELS>()
+            .0
+            .iter()
             .flat_map(|channels| {
                 channels[NORM_PREFIX_WIDTH * group..][..NORM_PREFIX_WIDTH]
                     .iter()

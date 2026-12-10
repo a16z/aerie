@@ -5,8 +5,10 @@ use super::projection::ProjectionOutputs;
 use super::{stage1::Stage1Proof, stage2::Stage2Proof, stage3::Stage3Proof};
 use crate::substrate::BaseField;
 use crate::{AggregationError as Error, MalformedProof};
+use akita_params::COMPRESSION_TARGET_BYTES;
 use akita_serialization::{AkitaSerialize, Compress};
 use akita_types::Commitment;
+use jolt_field::CanonicalBytes;
 
 mod setup;
 mod verifier;
@@ -21,7 +23,7 @@ pub use verifier::verify;
 #[doc(hidden)]
 pub use verifier::verify_opening;
 
-/// Complete wire data of the version 1 protocol with real commitments.
+/// Complete wire data of the Falcon aggregation protocol.
 #[derive(Clone, Debug)]
 pub struct AggregateProof {
     /// The commitment payloads in canonical manifest order.
@@ -53,14 +55,18 @@ pub struct VerifiedOpening {
 }
 
 #[doc(hidden)]
+pub const COMPRESSED_COMMITMENT_COEFFICIENTS: usize =
+    COMPRESSION_TARGET_BYTES / BaseField::NUM_BYTES;
+
+#[doc(hidden)]
 pub fn serialized_commitment(commitment: &Commitment<BaseField>) -> Result<Vec<u8>, Error> {
-    if commitment.rows().coeff_len() != 16 {
+    if commitment.rows().coeff_len() != COMPRESSED_COMMITMENT_COEFFICIENTS {
         return Err(Error::MalformedProof(MalformedProof::CommitmentShape));
     }
-    let mut bytes = Vec::with_capacity(128);
+    let mut bytes = Vec::with_capacity(COMPRESSION_TARGET_BYTES);
     commitment
         .serialize_with_mode(&mut bytes, Compress::Yes)
         .map_err(Error::backend)?;
-    debug_assert_eq!(bytes.len(), 128);
+    debug_assert_eq!(bytes.len(), COMPRESSION_TARGET_BYTES);
     Ok(bytes)
 }

@@ -53,6 +53,7 @@ impl ProverCore {
         let prover = new_prover_setup(&requirements)?;
         let backend = CpuBackend::new(Arc::clone(&prover.expanded))?;
         let schedule = Width4Config::catalog()?.resolve_key(&ScheduleLookupKey {
+            root_accumulated_setup_prefix_len: 0,
             final_group: final_group.group,
             precommitteds: precommitteds.clone(),
         })?;
@@ -158,23 +159,29 @@ mod tests {
     use aerie_falcon_native::{Falcon1024, Falcon512};
     use std::collections::BTreeSet;
 
-    fn compare_verifier_setups<P: AggregationParams>(minimum_power: u32, expected_shapes: usize) {
-        let expected: BTreeSet<_> = (minimum_power..=16).map(|power| 1 << power).collect();
+    fn compare_verifier_setups<P: AggregationParams>(minimum_power: u32, maximum_power: u32) {
+        let expected: BTreeSet<_> = (minimum_power..=maximum_power)
+            .map(|power| 1 << power)
+            .collect();
         let mut shapes = BTreeSet::new();
         // Sweep support without matrix derivation, including both sides of every
-        // padding transition and the 16K and 65,536 live-count boundaries.
+        // padding transition and the deferred large-batch shapes.
         for records in 1..=65_536 {
-            assert!(
+            let supported = records <= 1 << maximum_power;
+            assert_eq!(
                 FalconVerifierSetup::<P>::supports(records),
+                supported,
                 "live count {records}"
             );
+            if !supported {
+                continue;
+            }
             let manifest = CommitmentManifest::for_batch_of(P::DEGREE_ID, records)
                 .expect("supported live count manifest");
             shapes.insert(manifest.padded_records());
         }
-        assert_eq!(shapes.len(), expected_shapes);
         assert_eq!(shapes, expected);
-        for records in [0, 65_537] {
+        for records in [0, (1 << maximum_power) + 1, 65_536, 65_537] {
             assert!(!FalconVerifierSetup::<P>::supports(records));
             assert!(matches!(
                 FalconVerifierSetup::<P>::new(records),
@@ -266,8 +273,8 @@ mod tests {
 
     #[test]
     fn verifier_setup_matches_prover_derived() {
-        compare_verifier_setups::<Falcon512>(3, 14);
-        compare_verifier_setups::<Falcon1024>(2, 15);
+        compare_verifier_setups::<Falcon512>(3, 10);
+        compare_verifier_setups::<Falcon1024>(2, 9);
     }
 
     fn assert_aggregate_sharing<P: AggregationParams>() {

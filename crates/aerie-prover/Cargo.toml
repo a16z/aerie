@@ -42,7 +42,8 @@ akita-types = { workspace = true }
 akita-verifier = { workspace = true }
 tracing = { workspace = true }
 shake = { workspace = true }
-spongefish = { workspace = true }
+jolt-transcript = { workspace = true, features = ["prover-entropy", "prover-grinding"] }
+spongefish = { workspace = true, features = ["yolocrypto"] }
 rayon = { workspace = true, optional = true }
 
 [dev-dependencies]

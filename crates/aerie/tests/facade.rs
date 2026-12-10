@@ -206,8 +206,8 @@ fn assert_statement_mismatches<P: ReferenceParams>(
 
 #[test]
 fn default_facade_proves_honest_batches_and_rejects_tampering() {
-    assert_eq!(WIRE_VERSION, 1);
-    assert_eq!(PROTOCOL_STABILITY, Stability::Stable);
+    assert_eq!(WIRE_VERSION, 2);
+    assert_eq!(PROTOCOL_STABILITY, Stability::Development);
     let proof_512 = honest_batch_and_rejections::<Falcon512>(None);
     honest_batch_and_rejections::<Falcon1024>(Some(&proof_512));
 }

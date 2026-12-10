@@ -507,8 +507,10 @@ fn fold_rest_round(
         let start = 2 * task * tile;
         let in_weights = &weights[start..start + 2 * out_weights.len()];
         for (slot, pair) in out_weights
-            .chunks_exact_mut(FIRST_CHANNELS)
-            .zip(in_weights.chunks_exact(2 * FIRST_CHANNELS))
+            .as_chunks_mut::<FIRST_CHANNELS>()
+            .0
+            .iter_mut()
+            .zip(in_weights.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
         {
             let (low, high) = pair.split_at(FIRST_CHANNELS);
             for ((slot, &low), &high) in slot.iter_mut().zip(low).zip(high) {
@@ -519,8 +521,10 @@ fn fold_rest_round(
             RestValues::Raw(raw) => {
                 let in_values = &raw[start..start + 2 * out_values.len()];
                 for (slot, pair) in out_values
-                    .chunks_exact_mut(FIRST_CHANNELS)
-                    .zip(in_values.chunks_exact(2 * FIRST_CHANNELS))
+                    .as_chunks_mut::<FIRST_CHANNELS>()
+                    .0
+                    .iter_mut()
+                    .zip(in_values.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
                 {
                     let (low, high) = pair.split_at(FIRST_CHANNELS);
                     for ((slot, &low), &high) in slot.iter_mut().zip(low).zip(high) {
@@ -531,8 +535,10 @@ fn fold_rest_round(
             RestValues::Folded(folded) => {
                 let in_values = &folded[start..start + 2 * out_values.len()];
                 for (slot, pair) in out_values
-                    .chunks_exact_mut(FIRST_CHANNELS)
-                    .zip(in_values.chunks_exact(2 * FIRST_CHANNELS))
+                    .as_chunks_mut::<FIRST_CHANNELS>()
+                    .0
+                    .iter_mut()
+                    .zip(in_values.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
                 {
                     let (low, high) = pair.split_at(FIRST_CHANNELS);
                     for ((slot, &low), &high) in slot.iter_mut().zip(low).zip(high) {
@@ -545,8 +551,10 @@ fn fold_rest_round(
         let mut accum = RestRoundAccum::zero();
         if evaluate_next_round {
             for (weights, values) in out_weights
-                .chunks_exact(2 * FIRST_CHANNELS)
-                .zip(out_values.chunks_exact(2 * FIRST_CHANNELS))
+                .as_chunks::<{ 2 * FIRST_CHANNELS }>()
+                .0
+                .iter()
+                .zip(out_values.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
             {
                 accum = accum.merge(folded_fiber_pair(
                     weights.split_at(FIRST_CHANNELS),

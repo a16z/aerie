@@ -93,7 +93,9 @@ fn copy_centered_key_row<P: FalconParams>(
 ) {
     debug_assert_eq!(row.len(), P::DEGREE);
     for (destination, block) in row
-        .chunks_exact_mut(4)
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
         .zip(public_key.centered_coefficient_blocks())
     {
         destination.copy_from_slice(&block);

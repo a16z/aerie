@@ -167,14 +167,14 @@ mod tests {
             .filter(|&records| FalconAggregateSetup::<Falcon512>::supports(records))
             .collect();
         assert_eq!(small_counts, (1..=16).collect::<Vec<_>>());
-        for exponent in 3..=16 {
+        for exponent in 3..=10 {
             let records = 1 << exponent;
             assert!(
                 FalconAggregateSetup::<Falcon512>::supports(records),
                 "{records}"
             );
         }
-        for records in [(1 << 16) + 1, usize::MAX] {
+        for records in [1025, 2048, 4096, 16_384, 65_536, 65_537, usize::MAX] {
             assert!(
                 !FalconAggregateSetup::<Falcon512>::supports(records),
                 "{records}"
@@ -297,14 +297,14 @@ mod tests {
         );
     }
 
-    /// Native group layouts are resolved at every padded Falcon-1024 batch.
+    /// Native group layouts are resolved at the retained padded Falcon-1024 batches.
     #[test]
-    fn falcon_1024_catalog_covers_the_production_batches() {
+    fn falcon_1024_catalog_covers_the_retained_batches() {
         let small_counts: Vec<_> = (0..=16)
             .filter(|&records| FalconAggregateSetup::<Falcon1024>::supports(records))
             .collect();
         assert_eq!(small_counts, (1..=16).collect::<Vec<_>>());
-        for records in [32_usize, 64, 128, 256, 512, 1024, 2048] {
+        for records in [32_usize, 64, 128, 256, 512] {
             assert!(
                 FalconAggregateSetup::<Falcon1024>::supports(records),
                 "{records}"
@@ -312,19 +312,19 @@ mod tests {
         }
         let cases = [
             (16, [14, 13, 14, 13]),
-            (1 << 12, [22, 14, 22, 13]),
-            (1 << 13, [23, 15, 23, 13]),
-            (1 << 14, [24, 16, 24, 14]),
-            (1 << 15, [25, 17, 25, 15]),
-            (1 << 16, [26, 18, 26, 16]),
+            (32, [15, 13, 15, 13]),
+            (64, [16, 13, 16, 13]),
+            (128, [17, 13, 17, 13]),
+            (256, [18, 13, 18, 13]),
+            (512, [19, 13, 19, 13]),
         ];
         for (records, expected_vars) in cases {
             assert_group_profiles(FalconDegree::Falcon1024, records, expected_vars);
         }
-        // The Falcon-512 rows do not answer for Falcon-1024 shapes.
-        let (precommits_512, _, _) =
-            verifier_group_profiles_of(FalconDegree::Falcon512, 1 << 14).expect("Falcon-512 row");
-        assert_eq!(precommits_512.len(), 3);
+        for records in [513, 1024, 2048, 4096, 16_384, 65_536] {
+            assert!(!FalconAggregateSetup::<Falcon1024>::supports(records));
+        }
+        assert!(FalconAggregateSetup::<Falcon512>::supports(1024));
     }
 
     /// End-to-end Falcon-1024: four real commitments, the blocks and one
@@ -629,16 +629,18 @@ mod tests {
         );
     }
 
-    /// Every cataloged production power-of-two batch has the four native
+    /// Every retained power-of-two batch has the four native
     /// group layouts in the runtime profile derivation path.
     #[test]
-    fn catalog_covers_production_power_of_two_batches() {
+    fn catalog_covers_retained_power_of_two_batches() {
         let cases = [
-            (1 << 12, [21, 14, 21, 13]),
-            (1 << 13, [22, 15, 22, 13]),
-            (1 << 14, [23, 16, 23, 14]),
-            (1 << 15, [24, 17, 24, 15]),
-            (1 << 16, [25, 18, 25, 16]),
+            (16, [13, 13, 13, 13]),
+            (32, [14, 13, 14, 13]),
+            (64, [15, 13, 15, 13]),
+            (128, [16, 13, 16, 13]),
+            (256, [17, 13, 17, 13]),
+            (512, [18, 13, 18, 13]),
+            (1024, [19, 13, 19, 13]),
         ];
         for (records, expected_vars) in cases {
             let expected_layouts = [
@@ -658,6 +660,7 @@ mod tests {
             Width4Config::catalog()
                 .expect("trusted test catalog")
                 .resolve_key(&ScheduleLookupKey {
+                    root_accumulated_setup_prefix_len: 0,
                     final_group: PolynomialGroupLayout::new(expected_vars[3], 3),
                     precommitteds: precommits,
                 })
@@ -890,7 +893,7 @@ mod tests {
     /// sumcheck work and a multi-gigabyte peak. Timings measured in managed
     /// sessions are not comparable to host numbers.
     #[test]
-    #[ignore = "target-batch roundtrip; slow and memory heavy"]
+    #[ignore = "target-batch roundtrip; requires full epoch-6 catalog regeneration"]
     fn pcs_roundtrip_at_the_target_batch() {
         let metrics = {
             let batch = fixture(1 << 14);

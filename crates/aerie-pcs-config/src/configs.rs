@@ -16,11 +16,6 @@ use akita_config::{CommitmentConfig, RingDimensionSchedule};
 use akita_error::AkitaError;
 use akita_params::{DecompositionParams, SisModulusProfileId};
 
-const _: () = assert!(
-    akita_params::DEV_PROTOCOL,
-    "Aerie's catalogs require Akita's dev protocol"
-);
-
 /// Fp64 preset for signed width-14 root sources in `[-8192, 8191]`.
 ///
 /// A/source decomposition uses Dense's inner-basis search policy, clipped by
@@ -66,7 +61,10 @@ macro_rules! impl_aerie_preset {
                                 stringify!($table),
                                 ".aks"
                             ));
-                            akita_config::TrustedScheduleCatalog::from_artifact_bytes(bytes)
+                            akita_config::TrustedScheduleCatalog::from_artifact_bytes(
+                                bytes,
+                                akita_params::ChunkedWitnessCfg::default_non_chunked(),
+                            )
                         })
                         .as_ref()
                         .map_err(|error| AkitaError::InvalidSetup(error.to_string()))
@@ -145,7 +143,12 @@ mod tests {
             expected_groups: usize,
         ) {
             assert!(!Cfg::recursive_setup_planning());
-            assert!(!akita_config::policy_of::<Cfg>().recursive_setup_planning);
+            assert!(
+                !akita_config::policy_of::<Cfg>(
+                    akita_params::ChunkedWitnessCfg::default_non_chunked()
+                )
+                .recursive_setup_planning
+            );
             assert_eq!(catalog.rows().len(), expected_rows);
 
             let mut groups = 0;
@@ -188,15 +191,11 @@ mod tests {
             assert!(requirements.prefix_slot_ids().is_empty());
         }
 
-        inspect(
-            Fp64SignedWidth4::catalog().expect("width4 catalog"),
-            33,
-            217,
-        );
+        inspect(Fp64SignedWidth4::catalog().expect("width4 catalog"), 14, 86);
         inspect(
             Fp64SignedWidth14::catalog().expect("width14 catalog"),
-            14,
-            57,
+            7,
+            27,
         );
     }
 
@@ -254,7 +253,7 @@ mod source_width_tests {
             Fp64SignedWidth14::committed_source_contract().expect("width14 contract");
         let digit_contract =
             Fp64SignedWidth4::committed_source_contract().expect("width4 contract");
-        for num_vars in 13..=26 {
+        for num_vars in 13..=19 {
             let profile =
                 Fp64SignedWidth14::commitment_profile(PolynomialGroupLayout::new(num_vars, 1))
                     .expect("width14 producer profile");

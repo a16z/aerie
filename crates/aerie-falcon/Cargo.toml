@@ -37,7 +37,8 @@ aerie-pcs-config = { workspace = true }
 rayon = { workspace = true, optional = true }
 aerie-falcon-statement = { workspace = true }
 tracing = { workspace = true }
-spongefish = { workspace = true }
+jolt-transcript = { workspace = true }
+spongefish = { workspace = true, features = ["yolocrypto"] }
 
 [dev-dependencies]
 sha3-legacy = { workspace = true }

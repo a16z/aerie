@@ -61,7 +61,9 @@ pub fn record(
     out[BINDING_DIGEST_RANGE].copy_from_slice(records);
     out[MANIFEST_SUFFIX_RANGE].copy_from_slice(&binding[BINDING_PREFIX_BYTES..]);
     for (slot, identity) in out[IDENTITY_START..]
-        .chunks_exact_mut(DIGEST_BYTES)
+        .as_chunks_mut::<DIGEST_BYTES>()
+        .0
+        .iter_mut()
         .zip(identities)
     {
         slot.copy_from_slice(&identity);

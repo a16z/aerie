@@ -1,4 +1,4 @@
-//! Canonical wire codec for version 1 aggregate proofs.
+//! Canonical wire codec for Falcon aggregate proofs.
 //!
 //! The encoding is strictly shaped by the public statement: every table
 //! length, round count, and claim count is derived from the record count
@@ -39,7 +39,7 @@ mod piop;
 use piop::{read_piop_frames, write_piop_frames, PiopFramesRef};
 
 /// Frame magic of the real-commitment wire proof carrying the transport and
-/// PCS payloads.
+/// PCS payloads. The LE16 header field carries the version.
 const MAGIC_PCS: &[u8; 16] = b"aerie/falcon/v1p";
 /// Frame magic for PCS proofs with one shared salt.
 const MAGIC_PCS_COMMON: &[u8; 16] = b"aerie/falcon/v1c";
@@ -737,22 +737,22 @@ mod tests {
             (
                 FalconDegree::Falcon512,
                 SaltMode::PerRecord,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v1p"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v2p"),
             ),
             (
                 FalconDegree::Falcon512,
                 SaltMode::Common,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v1c"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v2c"),
             ),
             (
                 FalconDegree::Falcon1024,
                 SaltMode::PerRecord,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v1p"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v2p"),
             ),
             (
                 FalconDegree::Falcon1024,
                 SaltMode::Common,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v1c"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v2c"),
             ),
         ];
         for (degree, mode, bytes) in seeds {
@@ -788,22 +788,22 @@ mod tests {
             (
                 FalconDegree::Falcon512,
                 SaltMode::PerRecord,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v1p"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v2p"),
             ),
             (
                 FalconDegree::Falcon512,
                 SaltMode::Common,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v1c"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v2c"),
             ),
             (
                 FalconDegree::Falcon1024,
                 SaltMode::PerRecord,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v1p"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v2p"),
             ),
             (
                 FalconDegree::Falcon1024,
                 SaltMode::Common,
-                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v1c"),
+                include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon1024-v2c"),
             ),
         ];
         for (degree, mode, bytes) in seeds {
@@ -1002,7 +1002,7 @@ mod tests {
                     );
                     assert!(malformed, "{error:?}");
                 }
-                for version in [0_u16, 2, 40, 42, 0x0100] {
+                for version in [0_u16, 1, 40, 42, 0x0100] {
                     let mut wrong_version = header.clone();
                     wrong_version[HEADER_VERSION_OFFSET..HEADER_PARAMETER_SET_OFFSET]
                         .copy_from_slice(&version.to_le_bytes());
@@ -1022,11 +1022,11 @@ mod tests {
 
     #[test]
     fn malformed_and_mismatched_headers_have_precise_kinds() {
-        let bytes = include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v1p");
+        let bytes = include_bytes!("../../fuzz/seeds/wire_pcs_proof/falcon512-v2p");
         let mut trailing = bytes.to_vec();
         trailing.push(0);
         let mut wrong_version = bytes.to_vec();
-        wrong_version[HEADER_VERSION_OFFSET] = 2;
+        wrong_version[HEADER_VERSION_OFFSET] = 1;
         let mut wrong_records = bytes.to_vec();
         wrong_records[HEADER_RECORDS_OFFSET..HEADER_BYTES].copy_from_slice(&9_u64.to_le_bytes());
         let mut wrong_parameter_set = bytes.to_vec();
@@ -1040,7 +1040,7 @@ mod tests {
             (trailing.as_slice(), Err(MalformedProof::TrailingBytes)),
             (
                 wrong_version.as_slice(),
-                Err(MalformedProof::UnknownVersion { version: 2 }),
+                Err(MalformedProof::UnknownVersion { version: 1 }),
             ),
             (
                 wrong_records.as_slice(),

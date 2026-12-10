@@ -54,7 +54,6 @@ D256_RAW_SUPPORT = comb(256, 23) * 2**23
 D128_ACCEPTED_SUPPORT = 502822610611069237129947393810277364817
 D128_NORM_THRESHOLD = 13
 D128_COLLISION_FACTOR = 64
-NATIVE_CATALOG_AUDIT_SHA256 = "2bb3b0c78a3d69daab47ed5fd2d8e34d4aff831ff280b44928e79f480a1ed8de"
 THETA = Fraction(1, 2**135)
 assert D64_SUPPORT == 361715808335458406596740595030299770880
 assert D128_RAW_SUPPORT == 1046949673839956231392050469602223718400
@@ -94,8 +93,7 @@ sys.path.insert(0, str(HERE))
 import falcon_msis_audit as audit  # noqa: E402
 
 # The native catalog audit must cover exactly the admitted padded shapes.
-if (audit.FALCON_512_BATCHES != EXPECTED_RECORDS[512]
-        or audit.FALCON_1024_BATCHES != EXPECTED_RECORDS[1024]):
+if audit.V1_BATCHES != EXPECTED_RECORDS:
     raise SystemExit("FAIL: native catalog audit batches differ from the admitted padded shapes")
 
 
@@ -834,12 +832,12 @@ def checked_rows() -> list[dict]:
 
 def validate_native_catalog() -> dict:
     """Load and validate the pinned native catalog report."""
-    report = audit.load_catalog_report()
-    catalog_sha256 = hashlib.sha256(audit.REPORT.read_bytes()).hexdigest()
-    if catalog_sha256 != NATIVE_CATALOG_AUDIT_SHA256:
-        raise SystemExit(f"FAIL: native catalog audit hash changed: {catalog_sha256}")
-    if audit.validate_report(report, quiet=True) != 0:
-        raise SystemExit("FAIL: current native PCS catalog audit is invalid")
+    try:
+        report = audit.load_v1_catalog_report()
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"FAIL: {error}") from error
+    if audit.validate_report(report, quiet=True, frozen_v1=True) != 0:
+        raise SystemExit("FAIL: frozen wire-v1 PCS catalog audit is invalid")
     return report
 
 
@@ -847,7 +845,7 @@ def all_rows(paper: dict, report_native_allocation: bool = False) -> list[dict]:
     report = validate_native_catalog()
     rows = []
     for degree in (512, 1024):
-        native_rows = audit.production_rows(report, degree)
+        native_rows = audit.production_rows(report, degree, frozen_v1=True)
         for records in EXPECTED_RECORDS[degree]:
             profile = schedule_profile(degree, records, native_rows[records])
             try:

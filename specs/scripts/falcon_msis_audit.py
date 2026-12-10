@@ -2,12 +2,14 @@
 """Audit the checked-in Falcon four-group PCS catalog report.
 
 The report is emitted by the aerie-pcs-config regeneration harness from schedules
-planned and validated by Akita e023b6a46. This script checks report provenance and structure,
+planned and validated by the pinned Akita revision. This script checks provenance and structure,
 then counts the exact SIS matrix occurrence multiset Akita derives from each
 schedule, including compression and setup-prefix matrices. It does not turn
-Akita's 128-bit estimator gate into a probability or a concrete MSIS advantage.
+Akita's estimator gate into a probability or a concrete MSIS advantage.
 """
 
+import gzip
+import hashlib
 import json
 import math
 import sys
@@ -18,7 +20,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPORT = HERE / "falcon_pcs_catalog_audit.json"
 EXPECTED_SCHEMA = "aerie-pcs-catalog-audit-v1"
-EXPECTED_AKITA = "e023b6a46143f7b23199ccecb2684192baf7b640"
+EXPECTED_AKITA = "06bab3c11ecf760822b8705377be315903ec17d0"
+V1_AKITA = "e023b6a46143f7b23199ccecb2684192baf7b640"
+V1_REPORT = HERE.parent / "evidence" / "falcon-v1-pcs-catalog-audit.json.gz"
+V1_REPORT_SHA256 = "2bb3b0c78a3d69daab47ed5fd2d8e34d4aff831ff280b44928e79f480a1ed8de"
 EXPECTED_FAMILIES = (
     "aerie_fp64_signed_width14",
     "aerie_fp64_signed_width4",
@@ -51,7 +56,7 @@ L2_ACCEPTANCE_P0 = {
     (64, 31, 11): D64_ACCEPTANCE_P0,
     (128, 31, 0): D128_ACCEPTANCE_P0,
 }
-CURRENT_SIS_TABLE_DIGESTS = {
+V1_SIS_TABLE_DIGESTS = {
     bytes.fromhex(
         "ddc82aa1d362bc174169291768516d3f"
         "5d019bef4b0453049bfac755ca3be44b"
@@ -64,10 +69,15 @@ CURRENT_SIS_TABLE_DIGESTS = {
 FAILURES = []
 QUIET = False
 
-FALCON_512_BATCHES = (8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096,
-                      8192, 16384, 32768, 65536)
-FALCON_1024_BATCHES = (4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048,
-                       4096, 8192, 16384, 32768, 65536)
+# Identities from Akita's Q64 epoch-6 generated coefficient and L2 SIS tables.
+CURRENT_SIS_TABLE_DIGESTS = {
+    bytes.fromhex("e5a6bf870b9209a9c510a2510ccb756ee5479d811e3aa9eb355acd42e9074779"),
+    bytes.fromhex("037ed521e2728a3964fd614045e319d2893cc8e4581e20cab27a57edecf5cede"),
+}
+V1_BATCHES = {512: tuple(1 << e for e in range(3, 17)),
+              1024: tuple(1 << e for e in range(2, 17))}
+CURRENT_BATCHES = {512: tuple(1 << e for e in range(3, 11)),
+                   1024: tuple(1 << e for e in range(2, 10))}
 GROUP_ROLES = ("S1", "e", "a0,a1,a2,sigma", "u0,u1,u2")
 GROUP_POLYNOMIALS = (1, 1, 4, 3)
 
@@ -238,6 +248,15 @@ def load_catalog_report():
     return json.loads(REPORT.read_text(), parse_int=int)
 
 
+def load_v1_catalog_report():
+    """Load and verify the frozen report used by the wire-v1 paper checks."""
+    raw = gzip.decompress(V1_REPORT.read_bytes())
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != V1_REPORT_SHA256:
+        raise ValueError(f"frozen native catalog audit hash changed: {digest}")
+    return json.loads(raw, parse_int=int)
+
+
 def schedule_from_row(row):
     """Prefer the direct exact serialization exported by the Rust harness."""
     schedule_json = row.get("schedule_json")
@@ -260,9 +279,9 @@ def expected_group_vars(degree, records):
                  (d_coef + d_sig, 2 + d_sig, d_coef + d_sig, d_sig))
 
 
-def production_rows(report, degree):
+def production_rows(report, degree, *, frozen_v1=False):
     """Resolve all admitted grouped rows by their four native group profiles."""
-    expected_batches = FALCON_512_BATCHES if degree == 512 else FALCON_1024_BATCHES
+    expected_batches = (V1_BATCHES if frozen_v1 else CURRENT_BATCHES)[degree]
     width4 = next((family for family in report["families"]
                    if family["name"] == EXPECTED_FAMILIES[1]), None)
     if width4 is None:
@@ -359,9 +378,9 @@ def check_production_group_row(row, degree, records):
             raise ValueError(f"degree={degree}, records={records}: {role} opening digit count mismatch")
 
 
-def production_ledger_rows(report, degree, batch_logs):
+def production_ledger_rows(report, degree, batch_logs, *, frozen_v1=False):
     """Return exact selected catalog metrics for the rows charged by a ledger."""
-    rows = production_rows(report, degree)
+    rows = production_rows(report, degree, frozen_v1=frozen_v1)
     selected = []
     for log_records in batch_logs:
         records = 1 << log_records
@@ -419,14 +438,14 @@ def validate_occurrence(occurrence, row_label, index):
     return occurrence["role"], bound["kind"]
 
 
-def validate_report(report=None, quiet=False):
+def validate_report(report=None, quiet=False, *, frozen_v1=False):
     global QUIET
     QUIET = quiet
     FAILURES.clear()
     if report is None:
         try:
-            report = load_catalog_report()
-        except (OSError, json.JSONDecodeError, FileNotFoundError) as error:
+            report = load_v1_catalog_report() if frozen_v1 else load_catalog_report()
+        except (OSError, ValueError) as error:
             if not quiet:
                 print(f"STOP: cannot read native catalog audit report: {error}")
             return 2
@@ -436,12 +455,15 @@ def validate_report(report=None, quiet=False):
             print("STOP: native catalog audit report root must be an object")
         return 2
 
+    akita = V1_AKITA if frozen_v1 else EXPECTED_AKITA
+    table_identities = V1_SIS_TABLE_DIGESTS if frozen_v1 else CURRENT_SIS_TABLE_DIGESTS
+    expected_batches = V1_BATCHES if frozen_v1 else CURRENT_BATCHES
     if not quiet:
         print("Falcon four-group PCS/MSIS catalog audit")
     require("native audit schema is current", report.get("schema") == EXPECTED_SCHEMA,
             str(report.get("schema")))
     require("catalog audit provenance matches its recorded Akita revision",
-            report.get("akita_revision") == EXPECTED_AKITA,
+            report.get("akita_revision") == akita,
             str(report.get("akita_revision")))
     families = report.get("families")
     require("both width families are present in canonical order",
@@ -510,7 +532,7 @@ def validate_report(report=None, quiet=False):
                     f"{row['fold_count']} folds")
             digests = table_digests(schedule)
             require(f"{row_label} embeds current Akita SIS table identities",
-                    bool(digests) and set(digests) <= CURRENT_SIS_TABLE_DIGESTS,
+                    bool(digests) and set(digests) <= table_identities,
                     f"{len(digests)} matrix table references")
             schedule_folds += expected_folds
             occurrence_total += len(occurrences)
@@ -564,10 +586,9 @@ def validate_report(report=None, quiet=False):
     require("D64 certified accepted support", 0 < D64_ACCEPTANCE_P0 <= 1
             and accepted == 355332842887957753779026572075354372186,
             f"ceil(N64 * p0) = {accepted}; log2 = {math.log2(accepted):.13f}")
-    for degree, batches in ((512, FALCON_512_BATCHES),
-                            (1024, FALCON_1024_BATCHES)):
+    for degree, batches in expected_batches.items():
         try:
-            matched = production_rows(report, degree)
+            matched = production_rows(report, degree, frozen_v1=frozen_v1)
         except (KeyError, TypeError, ValueError) as error:
             require(f"Falcon-{degree} production group rows have canonical shapes and bases",
                     False, str(error))
@@ -575,20 +596,24 @@ def validate_report(report=None, quiet=False):
             require(f"Falcon-{degree} production group rows have canonical shapes and bases",
                     tuple(sorted(matched)) == tuple(sorted(batches)),
                     f"{len(matched)} rows")
-            reference_records = 1 << (15 if degree == 512 else 14)
+            reference_records = (1 << (15 if degree == 512 else 14)
+                                 if frozen_v1 else batches[-1])
+            expected_margins = ([8, 5, 4, 2, 3, 3, 2] if frozen_v1
+                                else [6, 5, 2, 3, 3, 3])
             folds, terminal, _ = conditional_cwss_summary(
                 schedule_from_row(matched[reference_records]))
             margins = [sufficient_margin_bits(term) for term in [*folds, terminal]]
             require(f"Falcon-{degree} sufficient whole-fold margins at reference shape",
-                    margins == [8, 5, 4, 2, 3, 3, 2], str(margins))
+                    margins == expected_margins, str(margins))
     if not quiet:
         print("\nMSIS ledger form: sum over the reported occurrence multiset I of Adv_MSIS(I).")
         print("The ADPS16 table gate is a modeled attack-cost threshold, not an advantage or probability.")
         print("No numerical MSIS probability is inferred from that threshold.")
         print("CWSS uses certified accepted support for L2 routes; bounds are conditional.")
         print("Whole-fold margins are hypothetical; indexed sparse atoms need zero extra bits.")
-        print("Indexed-coordinate accounting is the deployed query convention (paper Lemma C.3);")
-        print("the assembled classical-ROM bound is the paper's Theorem 5.4.")
+        if frozen_v1:
+            print("Wire v1 uses the indexed-coordinate accounting in paper Lemma C.3.")
+            print("The assembled classical-ROM bound for wire v1 is paper Theorem 5.4.")
     return 1 if FAILURES else 0
 
 

@@ -222,7 +222,12 @@ where
     if table.len() >= MIN_PARALLEL_CELLS {
         return table.par_chunks_exact(2).map(pair).collect();
     }
-    table.chunks_exact(2).map(pair).collect()
+    table
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|chunk| pair(chunk))
+        .collect()
 }
 
 #[cfg(test)]

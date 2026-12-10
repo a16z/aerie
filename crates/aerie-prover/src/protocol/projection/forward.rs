@@ -190,14 +190,18 @@ fn first_tables(
             FIRST_CHANNELS,
         );
         for (without_slack, out) in without_slack
-            .chunks_exact_mut(FIRST_CHANNELS)
-            .zip(out.chunks_exact(FIRST_CHANNELS))
+            .as_chunks_mut::<FIRST_CHANNELS>()
+            .0
+            .iter_mut()
+            .zip(out.as_chunks::<FIRST_CHANNELS>().0)
         {
             without_slack[..NORM_CHANNELS].copy_from_slice(&out[..NORM_CHANNELS]);
         }
         let slack = &batch.slack[4 * record_range.start..4 * record_range.end];
         for (out, slack) in out
-            .chunks_exact_mut(FIRST_CHANNELS)
+            .as_chunks_mut::<FIRST_CHANNELS>()
+            .0
+            .iter_mut()
             .zip(slack.chunks_exact(4 * low_records))
         {
             for (slot, row) in out[..NORM_CHANNELS]
@@ -299,8 +303,10 @@ fn first_tables(
             }
         }
         for (without_slack, out) in without_slack
-            .chunks_exact_mut(FIRST_CHANNELS)
-            .zip(out.chunks_exact(FIRST_CHANNELS))
+            .as_chunks_mut::<FIRST_CHANNELS>()
+            .0
+            .iter_mut()
+            .zip(out.as_chunks::<FIRST_CHANNELS>().0)
         {
             without_slack[NORM_CHANNELS..].copy_from_slice(&out[NORM_CHANNELS..]);
         }
@@ -442,7 +448,7 @@ fn term_i64_wide(entry: i8, value: i64) -> i128 {
 /// Channels `start..start + width` of every fiber of `P1`.
 fn channels(first: &[i64], start: usize, width: usize) -> Vec<i64> {
     let mut out = Vec::with_capacity(first.len() / FIRST_CHANNELS * width);
-    for fiber in first.chunks_exact(FIRST_CHANNELS) {
+    for fiber in first.as_chunks::<FIRST_CHANNELS>().0 {
         out.extend_from_slice(&fiber[start..start + width]);
     }
     out
@@ -487,7 +493,7 @@ pub(crate) fn forward(
         let groups: Vec<Vec<i64>> = (0..NORM_GROUPS).map(group_output).collect();
         let mut concatenated = vec![0_i64; r5 * NORM_CHANNELS];
         for (group, table) in groups.iter().enumerate() {
-            for (u5, channels) in table.chunks_exact(NORM_PREFIX_WIDTH).enumerate() {
+            for (u5, channels) in table.as_chunks::<NORM_PREFIX_WIDTH>().0.iter().enumerate() {
                 concatenated[u5 * NORM_CHANNELS + NORM_PREFIX_WIDTH * group..][..NORM_PREFIX_WIDTH]
                     .copy_from_slice(channels);
             }

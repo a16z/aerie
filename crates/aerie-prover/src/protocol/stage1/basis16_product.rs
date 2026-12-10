@@ -95,10 +95,7 @@ impl<'a> Prover<'a> {
                 "basis16 product returned an odd number of child leaves",
             ));
         }
-        Ok(leaves
-            .chunks_exact(2)
-            .map(|pair| [pair[0], pair[1]])
-            .collect())
+        Ok(leaves.as_chunks::<2>().0.to_vec())
     }
 }
 

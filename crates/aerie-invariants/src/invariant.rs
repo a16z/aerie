@@ -360,7 +360,7 @@ mod tests {
             let supported = crate::invariants::supported_statement_record_counts(degree);
             assert_eq!(supported, (1..=16).collect::<Vec<_>>());
             assert!(
-                !supported.contains(&4096),
+                !supported.contains(&1024),
                 "the harness retains its resource cap"
             );
             for briefing in [
@@ -373,7 +373,7 @@ mod tests {
                 }
             }
         }
-        assert!(aerie_prover::FalconAggregateSetup::<aerie_falcon::Falcon512>::supports(4096));
+        assert!(aerie_prover::FalconAggregateSetup::<aerie_falcon::Falcon512>::supports(1024));
     }
 
     #[test]

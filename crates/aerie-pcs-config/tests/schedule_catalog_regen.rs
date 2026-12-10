@@ -13,7 +13,8 @@
 //!     --test schedule_catalog_regen -- --ignored --exact regenerate
 //! ```
 //!
-//! Full regeneration writes an audit only when `AERIE_CATALOG_AUDIT_JSON` is
+//! Set `AERIE_FULL_CATALOG=1` to include the deferred large-batch rows.
+//! Regeneration writes an audit only when `AERIE_CATALOG_AUDIT_JSON` is
 //! set to an explicit output path. When an audit is requested, only the Akita
 //! revision is validated before full regeneration starts; the output path is
 //! checked when writing the audit. Audit-only export rebuilds the report from
@@ -51,18 +52,22 @@
 use aerie_pcs_config::configs::{Fp64SignedWidth14, Fp64SignedWidth4};
 use akita_config::{policy_of, CommitmentConfig, TrustedScheduleCatalog, ValidatedScheduleCatalog};
 use akita_params::{
-    CommittedGroupBatchProfile, FoldSchedule, FoldScheduleEstimate, GroupCommitPhaseParams,
-    PolynomialGroupLayout, ScheduleLookupKey, ScheduleSisBound,
+    ChunkedWitnessCfg, CommittedGroupBatchProfile, FoldSchedule, FoldScheduleEstimate,
+    GroupCommitPhaseParams, PolynomialGroupLayout, ScheduleLookupKey, ScheduleSisBound,
 };
 use akita_planner::emit::{
     bounded_parallel_filter_map, offline_planning_worker_count, publish_artifact_outputs,
     render_schedule_artifact_outputs_with_validation, MaterializationDiagnostics,
 };
-use akita_planner::emit::{GroupedGenerationRequest, PrecommittedProducer};
+use akita_planner::emit::{GroupedGenerationRequest, PrecommittedProducer, PreplannedSchedule};
 use akita_planner::{find_schedule, EmitSpec};
 use std::any::TypeId;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+
+// The epoch-6 artifacts currently cover Falcon-512 through 1024 signatures
+// and Falcon-1024 through 512. Keep the full key lists for offline regeneration.
+const RETAINED_MAX_VARS: usize = 19;
 
 /// Complete single-group producer rows. Variable counts include the PCS floor.
 const WIDTH14_PRECOMMIT_KEYS: &[(usize, usize)] = &[
@@ -277,7 +282,7 @@ fn preplanned_scalar<Cfg: CommitmentConfig + 'static>(
 
 fn preplanned_scalar_for_keys<Cfg: CommitmentConfig + 'static>(
     keys: &[(usize, usize)],
-) -> Vec<(PolynomialGroupLayout, FoldSchedule)> {
+) -> Vec<PreplannedSchedule> {
     let source = TypeId::of::<Cfg>();
     let cache = SCALAR_PREPLANS
         .lock()
@@ -290,17 +295,31 @@ fn preplanned_scalar_for_keys<Cfg: CommitmentConfig + 'static>(
                 .find(|(cached_source, cached_key, _)| {
                     *cached_source == source && *cached_key == key
                 })
-                .map(|(_, _, schedule)| (key, schedule.clone()))
+                .map(|(_, _, schedule)| PreplannedSchedule {
+                    key: ScheduleLookupKey::single(key),
+                    schedule: schedule.clone(),
+                    planner_cost: Default::default(),
+                })
         })
         .collect()
 }
 
-fn all_scalar_preplan_keys() -> Vec<PrecommitKey> {
-    WIDTH14_PRECOMMIT_KEYS
-        .iter()
+fn retained_scalar_keys(keys: &[(usize, usize)]) -> &[(usize, usize)] {
+    &keys[..keys.partition_point(|&(nv, _)| nv <= RETAINED_MAX_VARS)]
+}
+
+fn scalar_preplan_keys(wide: &[(usize, usize)], narrow: &[(usize, usize)]) -> Vec<PrecommitKey> {
+    wide.iter()
         .map(|&(nv, polys)| W14(nv, polys))
-        .chain(WIDTH4_SCALAR_KEYS.iter().map(|&(nv, polys)| W4(nv, polys)))
+        .chain(narrow.iter().map(|&(nv, polys)| W4(nv, polys)))
         .collect()
+}
+
+fn retained_scalar_preplans() -> Vec<PrecommitKey> {
+    scalar_preplan_keys(
+        retained_scalar_keys(WIDTH14_PRECOMMIT_KEYS),
+        retained_scalar_keys(WIDTH4_SCALAR_KEYS),
+    )
 }
 
 type GroupedCatalogRow = (&'static str, (usize, usize), &'static [PrecommitKey]);
@@ -314,6 +333,13 @@ fn grouped_catalog_rows() -> Vec<GroupedCatalogRow> {
         .collect()
 }
 
+fn retained_grouped_rows() -> impl Iterator<Item = GroupedCatalogRow> {
+    let retained = retained_scalar_preplans();
+    grouped_catalog_rows()
+        .into_iter()
+        .filter(move |(_, _, precommits)| precommits.iter().all(|key| retained.contains(key)))
+}
+
 fn selected_grouped_producer_keys() -> Vec<PrecommitKey> {
     grouped_catalog_rows()
         .into_iter()
@@ -325,14 +351,13 @@ fn selected_grouped_producer_keys() -> Vec<PrecommitKey> {
 /// grouped requests ask for their exact producer profiles. This preserves the
 /// fresh-regeneration contract while avoiding a serial planning phase ahead
 /// of the renderer's own parallel grouped-row planning.
-fn prewarm_scalar_preplans() {
-    let keys = all_scalar_preplan_keys();
+fn prewarm_scalar_preplans(keys: &[PrecommitKey]) {
     let workers = offline_planning_worker_count(keys.len());
     eprintln!(
         "preplanning {} scalar schedule rows with {workers} workers",
         keys.len()
     );
-    bounded_parallel_filter_map(&keys, workers, |key| {
+    bounded_parallel_filter_map(keys, workers, |key| {
         let result = match *key {
             PrecommitKey::Width14(nv, polys) => {
                 preplanned_scalar::<Fp64SignedWidth14>(PolynomialGroupLayout::new(nv, polys))
@@ -376,7 +401,7 @@ fn regen<Cfg: CommitmentConfig>(
         &key,
         Cfg::committed_source_contract()?,
         &[],
-        &policy_of::<Cfg>(),
+        &policy_of::<Cfg>(ChunkedWitnessCfg::default_non_chunked()),
         Cfg::ring_challenge_config,
     )?;
     planned.schedule.validate_structure()?;
@@ -398,7 +423,7 @@ fn regen_group_batch<Cfg: CommitmentConfig>(
         &key,
         Cfg::committed_source_contract()?,
         &request.source_contracts(),
-        &policy_of::<Cfg>(),
+        &policy_of::<Cfg>(ChunkedWitnessCfg::default_non_chunked()),
         Cfg::ring_challenge_config,
     )?;
     planned.schedule.validate_structure()?;
@@ -642,11 +667,11 @@ fn audit_revision_metadata_is_strict() {
     assert_eq!(report["akita_revision"], actual_revision);
 }
 
-fn width14_spec(output_dir: PathBuf) -> EmitSpec {
+fn width14_spec(output_dir: PathBuf, scalar_keys: &[(usize, usize)]) -> EmitSpec {
     // Reuse complete scalar rows as precommit profiles for every width-14
     // layout in this catalog. Partial-ring layouts, when added, belong only in
     // grouped requests and are planned by `planned_precommit_profile`.
-    let mut keys: Vec<PolynomialGroupLayout> = WIDTH14_PRECOMMIT_KEYS
+    let mut keys: Vec<PolynomialGroupLayout> = scalar_keys
         .iter()
         .map(|&(nv, polys)| PolynomialGroupLayout::new(nv, polys))
         .collect();
@@ -654,29 +679,31 @@ fn width14_spec(output_dir: PathBuf) -> EmitSpec {
     keys.dedup();
     EmitSpec {
         family_name: WIDTH14_FAMILY,
-        policy: policy_of::<Fp64SignedWidth14>(),
+        policy: policy_of::<Fp64SignedWidth14>(ChunkedWitnessCfg::default_non_chunked()),
         source_contract: Fp64SignedWidth14::committed_source_contract()
             .expect("width-14 source contract"),
-        preplanned_scalar: preplanned_scalar_for_keys::<Fp64SignedWidth14>(WIDTH14_PRECOMMIT_KEYS),
+        preplanned: preplanned_scalar_for_keys::<Fp64SignedWidth14>(scalar_keys),
         keys,
         grouped_requests: Vec::new(),
-        output_dir,
-        regen: regen::<Fp64SignedWidth14>,
-        regen_group_batch: regen_group_batch::<Fp64SignedWidth14>,
+        output_path: output_dir.join(format!("{WIDTH14_FAMILY}.aks")),
         ring_challenge_config: <Fp64SignedWidth14 as CommitmentConfig>::ring_challenge_config,
     }
 }
 
-fn width4_grouped_requests() -> Vec<GroupedGenerationRequest> {
-    grouped_catalog_rows()
-        .into_iter()
+fn width4_grouped_requests(
+    rows: impl IntoIterator<Item = GroupedCatalogRow>,
+) -> Vec<GroupedGenerationRequest> {
+    rows.into_iter()
         .map(|(_, final_group, precommits)| grouped_request(final_group, precommits))
         .collect()
 }
 
-fn width4_spec(output_dir: PathBuf) -> EmitSpec {
-    let grouped_requests = width4_grouped_requests();
-    let mut keys: Vec<PolynomialGroupLayout> = WIDTH4_SCALAR_KEYS
+fn width4_spec(
+    output_dir: PathBuf,
+    scalar_keys: &[(usize, usize)],
+    grouped_requests: Vec<GroupedGenerationRequest>,
+) -> EmitSpec {
+    let mut keys: Vec<PolynomialGroupLayout> = scalar_keys
         .iter()
         .map(|&(nv, polys)| PolynomialGroupLayout::new(nv, polys))
         .collect();
@@ -684,15 +711,13 @@ fn width4_spec(output_dir: PathBuf) -> EmitSpec {
     keys.dedup();
     EmitSpec {
         family_name: WIDTH4_FAMILY,
-        policy: policy_of::<Fp64SignedWidth4>(),
+        policy: policy_of::<Fp64SignedWidth4>(ChunkedWitnessCfg::default_non_chunked()),
         source_contract: Fp64SignedWidth4::committed_source_contract()
             .expect("width-4 source contract"),
-        preplanned_scalar: preplanned_scalar_for_keys::<Fp64SignedWidth4>(WIDTH4_SCALAR_KEYS),
+        preplanned: preplanned_scalar_for_keys::<Fp64SignedWidth4>(scalar_keys),
         keys,
         grouped_requests,
-        output_dir,
-        regen: regen::<Fp64SignedWidth4>,
-        regen_group_batch: regen_group_batch::<Fp64SignedWidth4>,
+        output_path: output_dir.join(format!("{WIDTH4_FAMILY}.aks")),
         ring_challenge_config: <Fp64SignedWidth4 as CommitmentConfig>::ring_challenge_config,
     }
 }
@@ -735,10 +760,16 @@ fn checked_in_catalogs() -> (
     TrustedScheduleCatalog<Fp64SignedWidth4>,
 ) {
     (
-        TrustedScheduleCatalog::from_artifact_bytes(&width14_artifact())
-            .expect("load checked-in width-14 catalog"),
-        TrustedScheduleCatalog::from_artifact_bytes(&width4_artifact())
-            .expect("load checked-in width-4 catalog"),
+        TrustedScheduleCatalog::from_artifact_bytes(
+            &width14_artifact(),
+            ChunkedWitnessCfg::default_non_chunked(),
+        )
+        .expect("load checked-in width-14 catalog"),
+        TrustedScheduleCatalog::from_artifact_bytes(
+            &width4_artifact(),
+            ChunkedWitnessCfg::default_non_chunked(),
+        )
+        .expect("load checked-in width-4 catalog"),
     )
 }
 
@@ -772,7 +803,7 @@ fn assert_rows_reencode<Cfg: CommitmentConfig>(
     let audited = ValidatedScheduleCatalog::try_new(
         Cfg::schedule_family_name(),
         rows_of(catalog),
-        &policy_of::<Cfg>(),
+        &policy_of::<Cfg>(ChunkedWitnessCfg::default_non_chunked()),
         Cfg::ring_challenge_config,
     )
     .expect("audit every retained schedule");
@@ -814,7 +845,7 @@ fn retained_catalog_matches_emitted_shapes() {
 
     let mut wide_keys = Vec::new();
     let mut narrow_keys = Vec::new();
-    for key in all_scalar_preplan_keys() {
+    for key in retained_scalar_preplans() {
         match key {
             W14(nv, polys) => wide_keys.push(ScheduleLookupKey::single(
                 PolynomialGroupLayout::new(nv, polys),
@@ -825,7 +856,7 @@ fn retained_catalog_matches_emitted_shapes() {
         }
     }
     narrow_keys.extend(
-        width4_grouped_requests()
+        width4_grouped_requests(retained_grouped_rows())
             .iter()
             .map(GroupedGenerationRequest::key),
     );
@@ -884,10 +915,10 @@ impl CatalogRow {
 
 /// Every row `regenerate` requests, in its request order.
 fn requested_catalog_rows() -> Vec<CatalogRow> {
-    all_scalar_preplan_keys()
+    retained_scalar_preplans()
         .into_iter()
         .map(CatalogRow::Scalar)
-        .chain(grouped_catalog_rows().into_iter().map(CatalogRow::Grouped))
+        .chain(retained_grouped_rows().map(CatalogRow::Grouped))
         .collect()
 }
 
@@ -1155,7 +1186,7 @@ fn write_catalog<Cfg: CommitmentConfig>(
     let catalog = ValidatedScheduleCatalog::try_new(
         Cfg::schedule_family_name(),
         rows,
-        &policy_of::<Cfg>(),
+        &policy_of::<Cfg>(ChunkedWitnessCfg::default_non_chunked()),
         Cfg::ring_challenge_config,
     )
     .expect("validate updated catalog");
@@ -1181,7 +1212,7 @@ fn expanded_estimate_json<Cfg: CommitmentConfig>(
 ) -> serde_json::Value {
     serde_json::json!({
         "estimated_proof_payload_bytes": akita_schedules::expanded_schedule_proof_estimate_bytes(
-            key, schedule, &policy_of::<Cfg>(),
+            key, schedule, &policy_of::<Cfg>(ChunkedWitnessCfg::default_non_chunked()),
         ).expect("expanded proof estimate"),
         "estimated_num_setup_field_elements": akita_params::setup_matrix_capacity_for_schedule(schedule)
             .expect("expanded setup capacity").num_field_elements,
@@ -1313,6 +1344,7 @@ fn audited_family<Cfg: CommitmentConfig>(
         .map(|row| {
             let profiles = row.profiles();
             let key = ScheduleLookupKey {
+                root_accumulated_setup_prefix_len: 0,
                 final_group: profiles.final_group.group,
                 precommitteds: profiles.precommitteds.clone(),
             };
@@ -1334,12 +1366,16 @@ fn audited_family<Cfg: CommitmentConfig>(
 
 fn catalog_audit_report() -> serde_json::Value {
     let revision = audit_akita_revision();
-    let wide_catalog =
-        TrustedScheduleCatalog::<Fp64SignedWidth14>::from_artifact_bytes(&width14_artifact())
-            .expect("width14 audit catalog");
-    let narrow_catalog =
-        TrustedScheduleCatalog::<Fp64SignedWidth4>::from_artifact_bytes(&width4_artifact())
-            .expect("width4 audit catalog");
+    let wide_catalog = TrustedScheduleCatalog::<Fp64SignedWidth14>::from_artifact_bytes(
+        &width14_artifact(),
+        ChunkedWitnessCfg::default_non_chunked(),
+    )
+    .expect("width14 audit catalog");
+    let narrow_catalog = TrustedScheduleCatalog::<Fp64SignedWidth4>::from_artifact_bytes(
+        &width4_artifact(),
+        ChunkedWitnessCfg::default_non_chunked(),
+    )
+    .expect("width4 audit catalog");
     let families = [
         audited_family(WIDTH14_FAMILY, &wide_catalog),
         audited_family(WIDTH4_FAMILY, &narrow_catalog),
@@ -1384,6 +1420,7 @@ fn retained_or_planned_row(
 fn report_pruned_rows(catalog: &ValidatedScheduleCatalog, requested: &[ScheduleLookupKey]) {
     for row in catalog.rows() {
         let key = ScheduleLookupKey {
+            root_accumulated_setup_prefix_len: 0,
             final_group: row.profiles().final_group.group,
             precommitteds: row.profiles().precommitteds.clone(),
         };
@@ -1477,24 +1514,43 @@ fn regenerate() {
     if audit_path.is_some() {
         audit_akita_revision();
     }
-    prewarm_scalar_preplans();
-    // Construct width-4 first so every grouped request resolves its exact
-    // producer profile from the fresh scalar schedules warmed above. Both
-    // specs then snapshot those same rows into `preplanned_scalar`.
-    let narrow_spec = width4_spec(output_dir.clone());
-    let wide_spec = width14_spec(output_dir.clone());
-    let specs = [wide_spec, narrow_spec];
+    let (wide, narrow, grouped) =
+        if std::env::var_os("AERIE_FULL_CATALOG").as_deref() == Some(std::ffi::OsStr::new("1")) {
+            (
+                WIDTH14_PRECOMMIT_KEYS,
+                WIDTH4_SCALAR_KEYS,
+                grouped_catalog_rows(),
+            )
+        } else {
+            (
+                retained_scalar_keys(WIDTH14_PRECOMMIT_KEYS),
+                retained_scalar_keys(WIDTH4_SCALAR_KEYS),
+                retained_grouped_rows().collect(),
+            )
+        };
+    prewarm_scalar_preplans(&scalar_preplan_keys(wide, narrow));
+    let specs = [
+        width14_spec(output_dir.clone(), wide),
+        width4_spec(output_dir, narrow, width4_grouped_requests(grouped)),
+    ];
+    publish_catalogs(&specs);
+    if let Some(path) = audit_path {
+        write_catalog_audit(Path::new(&path));
+    }
+}
+
+fn publish_catalogs(specs: &[EmitSpec]) {
     let outputs = render_schedule_artifact_outputs_with_validation(
-        &specs,
-        MaterializationDiagnostics { row_progress: true },
+        specs,
+        MaterializationDiagnostics {
+            row_progress: true,
+            ..Default::default()
+        },
         |_, _| Ok(()),
     )
     .expect("render generated outputs");
     for dest in publish_artifact_outputs(outputs).expect("publish generated outputs") {
         println!("wrote {}", dest.display());
-    }
-    if let Some(path) = audit_path {
-        write_catalog_audit(Path::new(&path));
     }
 }
 
@@ -1514,7 +1570,7 @@ fn regenerate_catalog_audit() {
 
 #[test]
 fn every_grouped_producer_has_a_fresh_scalar_preplan() {
-    let scalar_keys = all_scalar_preplan_keys();
+    let scalar_keys = scalar_preplan_keys(WIDTH14_PRECOMMIT_KEYS, WIDTH4_SCALAR_KEYS);
     assert_eq!(
         scalar_keys.len(),
         WIDTH14_PRECOMMIT_KEYS.len() + WIDTH4_SCALAR_KEYS.len()

@@ -40,7 +40,7 @@ executes its three batched sumcheck stages and four multi-polynomial Akita
 groups. The transcript state machine and canonical wire grammar remain common.
 The ledgers include the four-group catalog costs.
 
-Both parameter sets use wire version 1. PCS frames use the
+The frozen wire version 1 covers both parameter sets. PCS frames use the
 16-byte magic `aerie/falcon/v1p` for per-record salts or
 `aerie/falcon/v1c` for common salts. The transcript
 root/domain is `aerie/falcon/v1` (`lib.rs::PROTOCOL_DOMAIN`). The header carries
@@ -53,6 +53,14 @@ transcript or encoding changes require a new wire version. Proof interchange
 requires the same pinned implementation and profile.
 Verifiers must continue rejecting unsupported identifiers and malformed or
 trailing data.
+
+The wire-v2 development build carries version 2 at offset 16 and retains the
+two salt-mode frame magics. It uses Akita protocol epoch 6, compressed group
+commitments of 256 bytes, and a Jolt Blake2b PIOP transcript under the caller tag
+`aerie/falcon/v2/piop/blake2b`. The wire-v1 paper checks use the frozen catalog
+evidence in `specs/evidence/falcon-v1-pcs-catalog-audit.json.gz`. The active
+epoch-6 catalog audit covers Falcon-512 through 1,024 signatures and Falcon-1024
+through 512 signatures.
 
 ## Production acceptance
 

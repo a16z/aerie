@@ -57,7 +57,9 @@ impl<P: FalconParams> CanonicalPublicKeyBytes<P> {
         let mut h_centered = filled::<P, i16>(0);
         for (slots, block) in h_centered
             .as_mut()
-            .chunks_exact_mut(4)
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
             .zip(self.centered_coefficient_blocks())
         {
             slots.copy_from_slice(&block);

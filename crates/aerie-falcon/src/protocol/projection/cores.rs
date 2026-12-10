@@ -5,7 +5,7 @@
 //! ```text
 //! stream(core, row) = cSHAKE256(prefix(core) || LE64(row), N="", S="aerie/falcon/v1/projection")
 //! prefix(core)      = "aerie/falcon/v1/projection/core-v1"
-//!                     || LE16(WIRE_VERSION = 1) || U8(log2 n)
+//!                     || LE16(WIRE_VERSION) || U8(log2 n)
 //!                     || LE64(N_sig) || LE64(N_sig*)
 //!                     || U8(leg) || U8(group) || U8(layer)
 //!                     || LE64(rows) || LE64(columns)
@@ -258,11 +258,10 @@ pub(crate) fn fill_core_rows(
             core.squeeze_forks(&suffixes, |row, block| {
                 let start = filled[row];
                 let end = cols.min(start + 4 * block.len());
-                let mut quads = out[row * cols + start..row * cols + end].chunks_exact_mut(4);
-                for (quad, &byte) in (&mut quads).zip(block) {
+                let (quads, tail) = out[row * cols + start..row * cols + end].as_chunks_mut::<4>();
+                for (quad, &byte) in quads.iter_mut().zip(block) {
                     quad.copy_from_slice(&TERNARY_QUADS[usize::from(byte)]);
                 }
-                let tail = quads.into_remainder();
                 if !tail.is_empty() {
                     let byte = block[(end - start) / 4];
                     tail.copy_from_slice(&TERNARY_QUADS[usize::from(byte)][..tail.len()]);

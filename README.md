@@ -4,10 +4,9 @@ Aerie aggregates Falcon-512 or Falcon-1024 signatures into one succinct
 proof. It is built on the [Akita](https://eprint.iacr.org/2026/1983)
 lattice polynomial commitment scheme.
 
-This implementation selects Akita's `dev-protocol` feature at
-[`e023b6a46143f7b23199ccecb2684192baf7b640`](https://github.com/LayerZero-Labs/akita/commit/e023b6a46143f7b23199ccecb2684192baf7b640),
-the full revision pinned in [Cargo.toml](Cargo.toml). The feature name is not a
-compatibility guarantee.
+This development branch uses Akita protocol epoch 6 at
+[`06bab3c11ecf760822b8705377be315903ec17d0`](https://github.com/LayerZero-Labs/akita/commit/06bab3c11ecf760822b8705377be315903ec17d0),
+as pinned in [Cargo.toml](Cargo.toml). It builds with Rust 1.99.1.
 
 Each signature in a batch keeps its own public key, salt and message. One
 proof covers one parameter set; Falcon-512 and Falcon-1024 signatures cannot
@@ -17,11 +16,9 @@ The paper, [*Aerie: Efficient Aggregation of Falcon Signatures*](paper/aerie.pdf
 describes the protocol, proves its security and reports the measurements
 below.
 
-> **Status:** research release. Wire version 1 is frozen: incompatible
-> transcript or encoding changes require a new wire version. Proof interchange
-> requires the same pinned implementation and profile. Neither parameter set
-> has passed the production acceptance criteria of the
-> [release policy](specs/release-policy.md).
+> **Status:** wire version 2 is under development. Proof interchange requires
+> the same pinned implementation and profile. The [release policy](specs/release-policy.md)
+> records the frozen wire-v1 format and the production acceptance criteria.
 
 ## What a proof shows
 
@@ -152,9 +149,9 @@ and profiling dependencies; scalar builds also exclude Rayon. Construct
 
 ## Batch sizes
 
-A proof covers 1 to 65,536 records. Batches are padded to a power of two, with
-a minimum of 8 rows for Falcon-512 and 4 for Falcon-1024, so smaller batches
-cost the same as the minimum.
+The epoch-6 catalog covers 1 to 1,024 live records for Falcon-512 and 1 to
+512 for Falcon-1024. Batches are padded to a power of two, with a minimum
+of 8 rows for Falcon-512 and 4 for Falcon-1024.
 
 Total wire size depends on the padded batch, parameter set and salt mode. For
 comparison, a padded Falcon-512 signature is 666 bytes and a padded
@@ -177,7 +174,7 @@ benchmark schema and package. For traces, see
 
 ### Results
 
-Measured on this release's code on an Apple M4 Max (12 performance and 4 efficiency
+The wire-v1 benchmarks were measured on an Apple M4 Max (12 performance and 4 efficiency
 cores, 64 GiB, macOS 27.0.1) with Rust 1.95.0, using honestly generated
 batches with one salt per signature. Each timing is the median of seven runs;
 parallel runs use 16 worker threads. Sizes include salts and headers but not

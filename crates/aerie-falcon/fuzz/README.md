@@ -2,7 +2,8 @@
 
 `seeds/wire_pcs_proof` contains deterministic, honestly generated aggregate
 proofs at the smallest supported live record count. It covers both Falcon
-parameter sets and both `v1p` (per-record salt) and `v1c` (common salt) frames.
+parameter sets and both salt modes. The seed files use the wire version in
+their names, with `p` for per-record salts and `c` for a common salt.
 
 Regenerate the corpus from the pinned honest-vector and prover dependencies:
 
