@@ -392,7 +392,7 @@ where
 /// two, three and three digits. The residual caller uses four digits for
 /// [`first_tables`]'s inputs below `2^56`. Both callers also keep products
 /// with core entries in `i64`.
-fn forward_layer_split(core: &Core, input: &[i64], limbs: usize) -> Vec<i128> {
+pub(super) fn forward_layer_split(core: &Core, input: &[i64], limbs: usize) -> Vec<i128> {
     let block = core.cols();
     if block > kernels::MAX_WIDTH {
         return forward_layer(core, input, term_i64_wide);

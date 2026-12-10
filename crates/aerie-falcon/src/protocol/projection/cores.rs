@@ -280,6 +280,24 @@ pub(crate) fn fill_core_rows(
                 end < cols
             });
         }
+        CoreDistribution::UniformSymmetric { bound: 4 } => {
+            core.squeeze_forks(&suffixes, |row, block| {
+                let dest = &mut out[row * cols..][..cols];
+                let cursor = &mut filled[row];
+                for &byte in block {
+                    for nibble in [byte & 15, byte >> 4] {
+                        if nibble < 9 {
+                            dest[*cursor] = nibble as i8 - 4;
+                            *cursor += 1;
+                            if *cursor == cols {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                true
+            });
+        }
         CoreDistribution::UniformSymmetric { bound } => {
             assert_eq!(
                 bound, RESIDUAL_BOUND,
@@ -317,26 +335,33 @@ struct CoreSpec<'r> {
 
 fn derive_core(context: &CoreContext<'_>, spec: &CoreSpec<'_>) -> Core {
     let prefix = core_xof_prefix(context, spec.id, spec.rows, spec.cols, spec.radices);
-    let mut entries = vec![0_i8; spec.rows * spec.cols];
-    let stream = core_stream(&prefix);
+    derive_rows(
+        &core_stream(&prefix),
+        spec.rows,
+        spec.cols,
+        spec.distribution,
+    )
+}
+
+pub(super) fn derive_rows(
+    stream: &CShake256,
+    rows: usize,
+    cols: usize,
+    distribution: CoreDistribution,
+) -> Core {
+    let mut entries = vec![0_i8; rows * cols];
     #[cfg(feature = "parallel")]
     entries
-        .par_chunks_mut(PARALLEL_CORE_ROWS * spec.cols)
+        .par_chunks_mut(PARALLEL_CORE_ROWS * cols)
         .enumerate()
         .for_each(|(chunk, out)| {
-            fill_core_rows(
-                &stream,
-                chunk * PARALLEL_CORE_ROWS,
-                spec.distribution,
-                spec.cols,
-                out,
-            );
+            fill_core_rows(stream, chunk * PARALLEL_CORE_ROWS, distribution, cols, out);
         });
     #[cfg(not(feature = "parallel"))]
-    fill_core_rows(&stream, 0, spec.distribution, spec.cols, &mut entries);
+    fill_core_rows(stream, 0, distribution, cols, &mut entries);
     Core {
-        rows: spec.rows,
-        cols: spec.cols,
+        rows,
+        cols,
         entries,
     }
 }

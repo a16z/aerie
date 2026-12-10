@@ -8,11 +8,11 @@ use rayon::prelude::*;
 
 use super::codec::{decode_codes, encode_codes, unzigzag, zigzag, CodecError};
 use super::cores::{
-    decode_ternary, indexed_core_prefix, Core, CoreContext, CoreId, Leg, TERMINAL_GROUP,
+    derive_rows, indexed_core_prefix, Core, CoreContext, CoreId, Leg, TERMINAL_GROUP,
 };
 use super::predicates::{centered, norm_predicate};
-use super::profile::{Geometry, FALCON_Q, NORM_GROUPS};
-use super::reverse::{backward_add, backward_contract, backward_keep};
+use super::profile::{CoreDistribution, Geometry, FALCON_Q, NORM_GROUPS};
+use super::reverse::{backward_add, backward_contract, backward_into_rest, backward_keep};
 use crate::protocol::algebra::eq_table;
 use crate::protocol::FalconDegree;
 use crate::substrate::{BaseField as F, OpeningField as E};
@@ -24,6 +24,10 @@ pub const NORM_WIDTH: usize = 48;
 pub const NORM_LAYERS: usize = 3;
 pub const RESIDUAL_LAYERS: usize = 3;
 pub const RESIDUAL_RADIUS: u8 = 4;
+#[doc(hidden)]
+pub const NORM_CHANNELS: usize = NORM_GROUPS * NORM_WIDTH;
+#[doc(hidden)]
+pub const FIRST_CHANNELS: usize = NORM_CHANNELS + RESIDUAL_ROWS;
 pub const MASK_VARS: usize = 8;
 pub const MASK_CELLS: usize = 1 << MASK_VARS;
 pub const NORM_SIGN: usize = NORM_ROWS + RESIDUAL_ROWS;
@@ -31,7 +35,7 @@ pub const RESIDUAL_SIGN: usize = NORM_SIGN + 1;
 pub const NONCE_BYTES: usize = 48;
 pub const MAX_ATTEMPTS: usize = 128;
 
-const PROFILE_LABEL: &[u8] = b"aerie/falcon/zk/v1/projection/balanced";
+const PROFILE_LABEL: &[u8] = b"aerie/falcon/zk/v1/projection/balanced/row-stream-v1";
 const CORE_LABEL: &[u8] = b"aerie/falcon/zk/v1/projection/balanced/core";
 
 /// Fixed parameters for any supported padded batch of the selected degree.
@@ -297,6 +301,60 @@ impl BalancedCores {
         }
     }
 
+    /// The later-core transpose in (high record, first channel) order.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn channel_weights(&self, geometry: &Geometry, lambda: &[E; MASK_CELLS]) -> Vec<E> {
+        let terminal = backward_keep(&self.terminal, &lambda[..NORM_ROWS]);
+        let mut out = vec![E::zero(); geometry.rest_size() * FIRST_CHANNELS];
+        for (group, branch) in self.norm.iter().enumerate() {
+            let weights: Vec<_> = terminal
+                .as_chunks::<NORM_CHANNELS>()
+                .0
+                .iter()
+                .flat_map(|fiber| &fiber[group * NORM_WIDTH..][..NORM_WIDTH])
+                .copied()
+                .collect();
+            let weights = backward_keep(&branch[2], &weights);
+            backward_into_rest::<FIRST_CHANNELS>(
+                &branch[1],
+                &weights,
+                &mut out,
+                group * NORM_WIDTH,
+                NORM_WIDTH,
+            );
+        }
+        let weights = backward_keep(&self.residual[2], &lambda[NORM_ROWS..NORM_SIGN]);
+        backward_into_rest::<FIRST_CHANNELS>(
+            &self.residual[1],
+            &weights,
+            &mut out,
+            NORM_CHANNELS,
+            RESIDUAL_ROWS,
+        );
+        out
+    }
+
+    /// Contract the remaining channel weights into the low coefficient domain.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn coefficient_weights(&self, geometry: &Geometry, channels: &[E]) -> [Vec<E>; 2] {
+        let mut norm = vec![E::zero(); self.norm[0][0].cols()];
+        for (group, branch) in self.norm.iter().enumerate() {
+            backward_add(
+                &branch[0],
+                &channels[group * NORM_WIDTH..][..NORM_WIDTH],
+                &mut norm,
+            );
+        }
+        let s1 = norm
+            .chunks_exact(2 * geometry.n)
+            .flat_map(|row| row[..geometry.n].iter().copied())
+            .collect();
+        let delta = backward_keep(&self.residual[0], &channels[NORM_CHANNELS..]);
+        [s1, delta]
+    }
+
     /// Materialize first-core transpose weights in the stage's high-record,
     /// coefficient (or slack slot), low-record bit order.
     #[must_use]
@@ -440,45 +498,69 @@ fn derive_core(
     let prefix = indexed_core_prefix(CORE_LABEL, context, id, rows, cols, radices);
     let mut stream = CShake256::new(b"", CORE_LABEL);
     stream.update(&prefix);
-    let columns: Vec<_> = (0..cols).map(|col| (col as u64).to_le_bytes()).collect();
-    let mut entries = vec![0; rows * cols];
-    let fill_row = |(row, dest): (usize, &mut [i8])| {
-        let mut stream = stream.clone();
-        stream.update(&(row as u64).to_le_bytes());
-        stream.squeeze_forks(&columns, |col, block| {
-            if id.leg == Leg::Norm {
-                dest[col] = decode_ternary(block[0], 0);
-                return false;
-            }
-            // A branch's own stream supplies fresh nibbles on rejection.
-            for &byte in block {
-                for draw in [byte & 0xf, byte >> 4] {
-                    if draw <= 2 * RESIDUAL_RADIUS {
-                        dest[col] = draw as i8 - RESIDUAL_RADIUS as i8;
-                        return false;
-                    }
-                }
-            }
-            true
-        });
+    // The row suffix is LE64(row). Each row consumes the bit pairs or
+    // accepted nibbles of its own cSHAKE stream in low-bit-first order.
+    let distribution = match id.leg {
+        Leg::Norm => CoreDistribution::TernaryQuarterHalfQuarter,
+        Leg::Residual => CoreDistribution::UniformSymmetric {
+            bound: RESIDUAL_RADIUS,
+        },
     };
-    #[cfg(feature = "parallel")]
-    entries.par_chunks_mut(cols).enumerate().for_each(fill_row);
-    #[cfg(not(feature = "parallel"))]
-    entries
-        .chunks_exact_mut(cols)
-        .enumerate()
-        .for_each(fill_row);
-    Core {
-        rows,
-        cols,
-        entries,
-    }
+    derive_rows(&stream, rows, cols, distribution)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn balanced_row_streams_match_scalar_cshake_across_blocks() {
+        let context = CoreContext {
+            seed: &[0x6f; NONCE_BYTES],
+            degree: FalconDegree::Falcon512,
+            live_rows: 11,
+            records: 16,
+        };
+        let (rows, cols) = (11, 973);
+        for leg in [Leg::Norm, Leg::Residual] {
+            let id = CoreId {
+                leg,
+                group: 0,
+                layer: 1,
+            };
+            let radices = [4096, 4, 1];
+            let core = derive_core(&context, id, rows, cols, &radices);
+            let prefix = indexed_core_prefix(CORE_LABEL, &context, id, rows, cols, &radices);
+            for row in 0..rows {
+                let mut xof = CShake256::new(b"", CORE_LABEL);
+                xof.update(&prefix);
+                xof.update(&(row as u64).to_le_bytes());
+                let mut reference = xof.finalize_xof();
+                let mut expected = Vec::new();
+                while expected.len() < cols {
+                    let mut byte = [0_u8; 1];
+                    reference.read(&mut byte);
+                    let byte = byte[0];
+                    if leg == Leg::Norm {
+                        for pair in 0..4 {
+                            expected.push(
+                                ((byte >> (2 * pair)) & 1) as i8
+                                    + ((byte >> (2 * pair + 1)) & 1) as i8
+                                    - 1,
+                            );
+                        }
+                    } else {
+                        for nibble in [byte & 15, byte >> 4] {
+                            if nibble < 9 {
+                                expected.push(nibble as i8 - 4);
+                            }
+                        }
+                    }
+                }
+                assert_eq!(core.row(row), &expected[..cols]);
+            }
+        }
+    }
 
     #[test]
     fn radices_cover_each_canonical_batch_without_exceeding_certified_widths() {

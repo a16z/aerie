@@ -95,6 +95,9 @@ impl<const WIDTH: u32> CommitmentConfig for FalconZkSource<WIDTH> {
     }
 }
 
+#[doc(hidden)]
+pub use aerie_pcs_config::aggregate_zk_catalog;
+
 pub type MainSource = FalconZkSource<14>;
 pub type BudgetSource = FalconZkSource<4>;
 

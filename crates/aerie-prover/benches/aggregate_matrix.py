@@ -1,4 +1,4 @@
-"""Run from the Aerie root on macpro under the shared Cargo lock."""
+"""Run on macpro. Use the shared Cargo lock when building the executable."""
 
 import argparse
 import json
@@ -92,9 +92,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log_directory", type=Path)
     parser.add_argument("cases", nargs="*")
+    parser.add_argument("--executable", type=Path, help="use an already built release test binary")
     options = parser.parse_args()
     options.log_directory.mkdir(parents=True, exist_ok=True)
-    executable = binary()
+    executable = str(options.executable.resolve()) if options.executable else binary()
     statuses = [run_case(executable, case, options.log_directory) for case in options.cases or MATRIX]
     return 0 if all(statuses) else 1
 

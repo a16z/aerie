@@ -233,16 +233,22 @@ pub(super) fn backward_add(core: &Core, input: &[E], output: &mut [E]) {
 /// The last backward core of one leg, written straight into the rest-major
 /// `U` table: input fiber `phi` of `core` (radix `radix`, `width` channels)
 /// fills channels `offset..offset + width` of rest fibers `radix phi + u`.
-fn backward_into_rest(core: &Core, input: &[E], out: &mut [E], offset: usize, width: usize) {
+pub(super) fn backward_into_rest<const CHANNELS: usize>(
+    core: &Core,
+    input: &[E],
+    out: &mut [E],
+    offset: usize,
+    width: usize,
+) {
     let radix = core.cols / width;
-    debug_assert_eq!(input.len() / core.rows * radix * FIRST_CHANNELS, out.len());
+    debug_assert_eq!(input.len() / core.rows * radix * CHANNELS, out.len());
     let index = core_index(core);
     let apply = |(tables, fiber): &mut (Vec<[E; LOOKUP_SIZE]>, Vec<E>),
                  (out, input): (&mut [E], &[E])| {
         fiber.resize(core.cols, E::zero());
         backward_fiber(core, index.as_ref(), input, fiber, tables);
         for (rest, channels) in out
-            .as_chunks_mut::<FIRST_CHANNELS>()
+            .as_chunks_mut::<CHANNELS>()
             .0
             .iter_mut()
             .zip(fiber.chunks_exact(width))
@@ -250,7 +256,7 @@ fn backward_into_rest(core: &Core, input: &[E], out: &mut [E], offset: usize, wi
             rest[offset..offset + width].copy_from_slice(channels);
         }
     };
-    let chunk = radix * FIRST_CHANNELS;
+    let chunk = radix * CHANNELS;
     #[cfg(feature = "parallel")]
     if out.len() >= PARALLEL_MIN_WORK {
         out.par_chunks_mut(chunk)
@@ -358,7 +364,7 @@ pub fn rest_weights(cores: &ProjectionCores, geometry: &Geometry, lambda: &[E]) 
         for layer in (3..=NORM_PREFIX_LAYERS).rev() {
             table = backward_keep(cores.norm(group, layer), &table);
         }
-        backward_into_rest(
+        backward_into_rest::<FIRST_CHANNELS>(
             cores.norm(group, 2),
             &table,
             &mut out,
@@ -370,7 +376,7 @@ pub fn rest_weights(cores: &ProjectionCores, geometry: &Geometry, lambda: &[E]) 
     for layer in (3..=RESIDUAL_LAYERS).rev() {
         residual = backward_keep(cores.residual(layer), &residual);
     }
-    backward_into_rest(
+    backward_into_rest::<FIRST_CHANNELS>(
         cores.residual(2),
         &residual,
         &mut out,

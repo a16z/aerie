@@ -17,7 +17,7 @@ use crate::substrate::{BaseField as F, OpeningField as E};
 
 use super::evaluate_compressed;
 use crate::protocol::algebra::{eq_table, fold, fold_lifted_i64, pair_sums};
-use crate::protocol::projection::cores::ProjectionCores;
+use crate::protocol::projection::cores::Core;
 use crate::protocol::projection::forward::{ForwardProjection, RetainedDelta};
 use crate::protocol::projection::profile::{
     Geometry, FIRST_CHANNELS, NORM_CHANNELS, NORM_GROUPS, NORM_PREFIX_WIDTH,
@@ -54,12 +54,12 @@ pub(crate) struct ProjectionLinkProver<'a> {
     slack_scale: E,
 }
 
-enum RestValues<'a> {
+pub(super) enum RestValues<'a> {
     Raw(&'a [i64]),
     Folded(Vec<E>),
 }
 
-enum SlackValues {
+pub(super) enum SlackValues {
     Raw(Vec<i16>),
     Folded(Vec<E>),
 }
@@ -121,8 +121,13 @@ impl<'a> ProjectionLinkProver<'a> {
             .in_scope(|| rest_weights(&projection.cores, &geometry, lambda));
         // The native slack table has only 4 * N_sig* cells. Index bits are
         // high row bits, slot bits, then low row bits, exactly Section 7.2.
-        let slack_weights = tracing::info_span!("projection_link_slack_weights")
-            .in_scope(|| slack_projection_weights(&geometry, &projection.cores, &rest_weights));
+        let slack_weights = tracing::info_span!("projection_link_slack_weights").in_scope(|| {
+            slack_projection_weights::<FIRST_CHANNELS, NORM_PREFIX_WIDTH>(
+                &geometry,
+                |group| projection.cores.norm(group, 1),
+                &rest_weights,
+            )
+        });
         let mut slack_values = vec![0_i16; slack_weights.len()];
         for high in 0..geometry.rest_size() {
             for low in 0..geometry.low_records() {
@@ -257,7 +262,7 @@ impl<'a> ProjectionLinkProver<'a> {
 
     fn rest_round(&self, _round: usize) -> [E; 3] {
         let sums = match &self.rest_values {
-            RestValues::Raw(values) => raw_round_sums(&self.rest_weights, values),
+            RestValues::Raw(values) => raw_round_sums::<FIRST_CHANNELS>(&self.rest_weights, values),
             RestValues::Folded(_) => self
                 .rest_sums
                 .expect("the previous rest fold computed this round"),
@@ -266,8 +271,12 @@ impl<'a> ProjectionLinkProver<'a> {
     }
 
     fn fold_rest(&mut self, challenge: E, last: bool) {
-        let (weights, next_values, sums) =
-            fold_rest_round(&self.rest_weights, &self.rest_values, challenge, !last);
+        let (weights, next_values, sums) = fold_rest_round::<FIRST_CHANNELS>(
+            &self.rest_weights,
+            &self.rest_values,
+            challenge,
+            !last,
+        );
         self.rest_weights = weights;
         self.rest_values = RestValues::Folded(next_values);
         self.rest_sums = sums;
@@ -382,7 +391,7 @@ fn folded_fiber_pair(weights: (&[E], &[E]), values: (&[E], &[E])) -> RestRoundAc
     accum
 }
 
-fn round_accum_to_message([at_zero, at_two]: [E; 2], claim: E) -> [E; 3] {
+pub(super) fn round_accum_to_message([at_zero, at_two]: [E; 2], claim: E) -> [E; 3] {
     // For this quadratic, claim = g(0) + g(1). Solving for the x^2
     // coefficient from g(0), g(2), and claim gives
     // c2 = (g(2) + 3 g(0) - 2 claim) / 2.
@@ -391,13 +400,13 @@ fn round_accum_to_message([at_zero, at_two]: [E; 2], claim: E) -> [E; 3] {
     [at_zero, quadratic, E::zero()]
 }
 
-fn raw_round_sums(weights: &[E], values: &[i64]) -> [E; 2] {
-    let pairs = weights.len() / (2 * FIRST_CHANNELS);
+fn raw_round_sums<const CHANNELS: usize>(weights: &[E], values: &[i64]) -> [E; 2] {
+    let pairs = weights.len() / (2 * CHANNELS);
     let contribution = |pair: usize| {
-        let low = 2 * pair * FIRST_CHANNELS;
-        let high = low + FIRST_CHANNELS;
+        let low = 2 * pair * CHANNELS;
+        let high = low + CHANNELS;
         let mut sums = [[0_i128; 2]; 2];
-        for channel in 0..FIRST_CHANNELS {
+        for channel in 0..CHANNELS {
             let (w0, w1) = (weights[low + channel], weights[high + channel]);
             let (v0, v1) = (values[low + channel], values[high + channel]);
             let points = [(w0, v0), (w1 + w1 - w0, v1 + v1 - v0)];
@@ -410,6 +419,42 @@ fn raw_round_sums(weights: &[E], values: &[i64]) -> [E; 2] {
         sums.map(|[lo, hi]| E::new(F::from_i128(lo), F::from_i128(hi)))
     };
     pair_sums::<2, _>(pairs, contribution)
+}
+
+/// Balanced residual channels are multiplied by the Falcon modulus, so use
+/// the field's wide accumulator for raw Round 0 products.
+pub(super) fn raw_round_wide<const CHANNELS: usize>(weights: &[E], values: &[i64]) -> [E; 2] {
+    let tile = 16 * 2 * CHANNELS;
+    let contribution = |(weights, values): (&[E], &[i64])| {
+        let mut sum = RestRoundAccum::zero();
+        for (w, v) in weights
+            .chunks_exact(2 * CHANNELS)
+            .zip(values.chunks_exact(2 * CHANNELS))
+        {
+            for i in 0..CHANNELS {
+                let (w0, w1) = (w[i], w[i + CHANNELS]);
+                let (v0, v1) = (v[i], v[i + CHANNELS]);
+                sum.at_zero += w0.mul_base_unreduced(F::from_i64(v0));
+                sum.at_two += (w1 + w1 - w0).mul_base_unreduced(F::from_i64(v1 + v1 - v0));
+            }
+        }
+        sum
+    };
+    #[cfg(feature = "parallel")]
+    if weights.len() >= MIN_PARALLEL_REST {
+        return weights
+            .par_chunks(tile)
+            .zip(values.par_chunks(tile))
+            .map(contribution)
+            .reduce(RestRoundAccum::zero, RestRoundAccum::merge)
+            .reduce();
+    }
+    weights
+        .chunks(tile)
+        .zip(values.chunks(tile))
+        .map(contribution)
+        .fold(RestRoundAccum::zero(), RestRoundAccum::merge)
+        .reduce()
 }
 
 fn product_round(
@@ -445,7 +490,7 @@ fn product_round(
     [c0, c2, E::zero()]
 }
 
-fn product_round_single(weights: &[E], values: &SlackValues, scale: E) -> [E; 3] {
+pub(super) fn product_round_single(weights: &[E], values: &SlackValues, scale: E) -> [E; 3] {
     let pairs = weights.len() / 2;
     let mut sums = ProductAccum::zero();
     match values {
@@ -456,24 +501,18 @@ fn product_round_single(weights: &[E], values: &SlackValues, scale: E) -> [E; 3]
                 let dw = weights[low + 1] - w0;
                 let v0 = F::from_i64(i64::from(values[low]));
                 let dv = F::from_i64(i64::from(values[low + 1]) - i64::from(values[low]));
-                sums.constant += (scale * w0).mul_base_unreduced(v0);
-                sums.quadratic += (scale * dw).mul_base_unreduced(dv);
+                sums.constant += w0.mul_base_unreduced(v0);
+                sums.quadratic += dw.mul_base_unreduced(dv);
             }
         }
         SlackValues::Folded(values) => {
             for pair in 0..pairs {
-                let low = 2 * pair;
-                let w0 = weights[low];
-                let dw = weights[low + 1] - w0;
-                let v0 = values[low];
-                let dv = values[low + 1] - v0;
-                sums.constant += (scale * w0).mul_unreduced(v0);
-                sums.quadratic += (scale * dw).mul_unreduced(dv);
+                sums.add_pair(weights, values, pair);
             }
         }
     }
     let [c0, c2] = sums.reduce();
-    [c0, c2, E::zero()]
+    [scale * c0, scale * c2, E::zero()]
 }
 
 fn slack_values_len(values: &SlackValues) -> usize {
@@ -490,29 +529,29 @@ fn rest_values_len(values: &RestValues<'_>) -> usize {
     }
 }
 
-fn fold_rest_round(
+pub(super) fn fold_rest_round<const CHANNELS: usize>(
     weights: &[E],
     values: &RestValues<'_>,
     challenge: E,
     evaluate_next_round: bool,
 ) -> (Vec<E>, Vec<E>, Option<[E; 2]>) {
     debug_assert_eq!(weights.len(), rest_values_len(values));
-    debug_assert!(weights.len().is_multiple_of(2 * FIRST_CHANNELS));
+    debug_assert!(weights.len().is_multiple_of(2 * CHANNELS));
     let out_len = weights.len() / 2;
     let mut new_weights = vec![E::zero(); out_len];
     let mut new_values = vec![E::zero(); out_len];
     let context = E::precompute(challenge);
-    let tile = REST_TILE * FIRST_CHANNELS;
+    let tile = REST_TILE * CHANNELS;
     let apply = |task: usize, (out_weights, out_values): (&mut [E], &mut [E])| {
         let start = 2 * task * tile;
         let in_weights = &weights[start..start + 2 * out_weights.len()];
         for (slot, pair) in out_weights
-            .as_chunks_mut::<FIRST_CHANNELS>()
+            .as_chunks_mut::<CHANNELS>()
             .0
             .iter_mut()
-            .zip(in_weights.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
+            .zip(in_weights.chunks_exact(2 * CHANNELS))
         {
-            let (low, high) = pair.split_at(FIRST_CHANNELS);
+            let (low, high) = pair.split_at(CHANNELS);
             for ((slot, &low), &high) in slot.iter_mut().zip(low).zip(high) {
                 *slot = E::fold_one(&context, low, high);
             }
@@ -521,12 +560,12 @@ fn fold_rest_round(
             RestValues::Raw(raw) => {
                 let in_values = &raw[start..start + 2 * out_values.len()];
                 for (slot, pair) in out_values
-                    .as_chunks_mut::<FIRST_CHANNELS>()
+                    .as_chunks_mut::<CHANNELS>()
                     .0
                     .iter_mut()
-                    .zip(in_values.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
+                    .zip(in_values.chunks_exact(2 * CHANNELS))
                 {
-                    let (low, high) = pair.split_at(FIRST_CHANNELS);
+                    let (low, high) = pair.split_at(CHANNELS);
                     for ((slot, &low), &high) in slot.iter_mut().zip(low).zip(high) {
                         *slot = E::from_i64(low) + challenge.mul_base(F::from_i64(high - low));
                     }
@@ -535,12 +574,12 @@ fn fold_rest_round(
             RestValues::Folded(folded) => {
                 let in_values = &folded[start..start + 2 * out_values.len()];
                 for (slot, pair) in out_values
-                    .as_chunks_mut::<FIRST_CHANNELS>()
+                    .as_chunks_mut::<CHANNELS>()
                     .0
                     .iter_mut()
-                    .zip(in_values.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
+                    .zip(in_values.chunks_exact(2 * CHANNELS))
                 {
-                    let (low, high) = pair.split_at(FIRST_CHANNELS);
+                    let (low, high) = pair.split_at(CHANNELS);
                     for ((slot, &low), &high) in slot.iter_mut().zip(low).zip(high) {
                         *slot = E::fold_one(&context, low, high);
                     }
@@ -551,14 +590,12 @@ fn fold_rest_round(
         let mut accum = RestRoundAccum::zero();
         if evaluate_next_round {
             for (weights, values) in out_weights
-                .as_chunks::<{ 2 * FIRST_CHANNELS }>()
-                .0
-                .iter()
-                .zip(out_values.as_chunks::<{ 2 * FIRST_CHANNELS }>().0)
+                .chunks_exact(2 * CHANNELS)
+                .zip(out_values.chunks_exact(2 * CHANNELS))
             {
                 accum = accum.merge(folded_fiber_pair(
-                    weights.split_at(FIRST_CHANNELS),
-                    values.split_at(FIRST_CHANNELS),
+                    weights.split_at(CHANNELS),
+                    values.split_at(CHANNELS),
                 ));
             }
         }
@@ -593,20 +630,20 @@ fn fold_rest_round(
     (new_weights, new_values, sums)
 }
 
-fn slack_projection_weights(
+pub(super) fn slack_projection_weights<'a, const CHANNELS: usize, const WIDTH: usize>(
     geometry: &Geometry,
-    cores: &ProjectionCores,
+    norm_core: impl Fn(usize) -> &'a Core + Sync,
     rest_weights: &[E],
 ) -> Vec<E> {
     let rest_size = geometry.rest_size();
     let values_per_high = 4 * geometry.low_records();
     let mut high_major = vec![E::zero(); rest_size * values_per_high];
     let fill = |high: usize, output: &mut [E]| {
-        let channels = &rest_weights[high * FIRST_CHANNELS..(high + 1) * FIRST_CHANNELS];
+        let channels = &rest_weights[high * CHANNELS..(high + 1) * CHANNELS];
         for group in 0..NORM_GROUPS {
-            let core = cores.norm(group, 1);
-            for channel in 0..NORM_PREFIX_WIDTH {
-                let weight = channels[group * NORM_PREFIX_WIDTH + channel];
+            let core = norm_core(group);
+            for channel in 0..WIDTH {
+                let weight = channels[group * WIDTH + channel];
                 // Norm cores are ternary. Reuse their three scalar multiples
                 // across all native slack columns instead of multiplying in K.
                 let multiples = [-weight, E::zero(), weight];
@@ -737,6 +774,20 @@ fn fold_coefficient_sources(
     geometry: &Geometry,
     rest_point: &[E],
 ) -> (Vec<E>, Vec<E>) {
+    fold_coefficient_sources_with(batch, geometry, rest_point, |record| {
+        retained.wide[record].as_deref().map_or_else(
+            || Ok(&retained.narrow[record * geometry.n..][..geometry.n]),
+            Err,
+        )
+    })
+}
+
+pub(super) fn fold_coefficient_sources_with<'a>(
+    batch: &FalconWitness,
+    geometry: &Geometry,
+    rest_point: &[E],
+    delta_record: impl Fn(usize) -> Result<&'a [i32], &'a [i64]> + Sync,
+) -> (Vec<E>, Vec<E>) {
     let n = geometry.n;
     let low_records = geometry.low_records();
     let cells = low_records * n;
@@ -753,14 +804,17 @@ fn fold_coefficient_sources(
         let mut delta_high = HalfAccum::new();
         let mut wide_delta = [E::zero(); FOLD_BLOCK];
         let mut wide_weight = E::zero();
+        let mut small_weight = E::zero();
         let mut s1_cells = [[0_u16; FOLD_BLOCK]; FOLD_TILE];
         let mut low_cells = [[0_u16; FOLD_BLOCK]; FOLD_TILE];
         let mut high_cells = [[0_u16; FOLD_BLOCK]; FOLD_TILE];
         let mut narrow_tile = [false; FOLD_TILE];
         for (run, run_weights) in weights.chunks(FOLD_RUN).enumerate() {
             for (tile, tile_weights) in run_weights.chunks(FOLD_TILE).enumerate() {
+                let first_fiber = run * FOLD_RUN + FOLD_TILE * tile;
+                let mut small_tile = true;
                 for slot in 0..tile_weights.len() {
-                    let fiber = run * FOLD_RUN + FOLD_TILE * tile + slot;
+                    let fiber = first_fiber + slot;
                     let record = fiber * low_records + low;
                     let start = record * n + column;
                     for (cell, &value) in s1_cells[slot]
@@ -769,21 +823,22 @@ fn fold_coefficient_sources(
                     {
                         *cell = biased(value);
                     }
-                    narrow_tile[slot] = retained.wide[record].is_none();
-                    match &retained.wide[record] {
-                        None => {
-                            let narrow = &retained.narrow[start..][..FOLD_BLOCK];
+                    let delta = delta_record(record);
+                    narrow_tile[slot] = delta.is_ok();
+                    match delta {
+                        Ok(narrow) => {
+                            let narrow = &narrow[column..][..FOLD_BLOCK];
                             for ((lo, hi), &value) in low_cells[slot]
                                 .iter_mut()
                                 .zip(&mut high_cells[slot])
                                 .zip(narrow)
                             {
-                                let (lo_value, hi_value) =
-                                    crate::protocol::projection::forward::halves(value);
-                                (*lo, *hi) = (biased(lo_value), biased(hi_value));
+                                *lo = value as u16;
+                                *hi = biased((value >> 16) as i16);
+                                small_tile &= i32::from(value as i16) == value;
                             }
                         }
-                        Some(wide) => {
+                        Err(wide) => {
                             let eq = rest_eq[fiber];
                             wide_weight += eq;
                             for (sum, &value) in
@@ -797,8 +852,22 @@ fn fold_coefficient_sources(
                 if tile_weights.len() == FOLD_TILE {
                     s1_acc.add_tile(tile_weights, &s1_cells);
                     if narrow_tile == [true; FOLD_TILE] {
-                        delta_low.add_tile(tile_weights, &low_cells);
-                        delta_high.add_tile(tile_weights, &high_cells);
+                        if small_tile {
+                            // A signed i16 tile needs only one biased limb.
+                            // Track its equality weight for the bias correction.
+                            for row in &mut low_cells {
+                                for cell in row {
+                                    *cell ^= 0x8000;
+                                }
+                            }
+                            for &weight in &rest_eq[first_fiber..first_fiber + FOLD_TILE] {
+                                small_weight += weight;
+                            }
+                            delta_low.add_tile(tile_weights, &low_cells);
+                        } else {
+                            delta_low.add_tile(tile_weights, &low_cells);
+                            delta_high.add_tile(tile_weights, &high_cells);
+                        }
                         continue;
                     }
                 } else {
@@ -817,9 +886,10 @@ fn fold_coefficient_sources(
             delta_low.flush();
             delta_high.flush();
         }
-        let narrow_weight = total_weight - wide_weight;
+        let narrow_weight = total_weight - wide_weight - small_weight;
         let s1_bias = total_weight * E::from_i64(I16_BIAS);
-        let delta_bias = narrow_weight * E::from_i64(I16_BIAS + (I16_BIAS << 16));
+        let delta_bias =
+            narrow_weight * E::from_i64(I16_BIAS << 16) + small_weight * E::from_i64(I16_BIAS);
         let shift = E::from_u64(1 << 16);
         (
             s1_acc.sums.map(|sum| sum - s1_bias),
@@ -830,7 +900,9 @@ fn fold_coefficient_sources(
     };
     let block_count = cells / FOLD_BLOCK;
     #[cfg(feature = "parallel")]
-    let blocks: Vec<_> = if cells >= PARALLEL_MIN_WORK {
+    let blocks: Vec<_> = if cells * rest_eq.len() >= PARALLEL_MIN_WORK && block_count > 1 {
+        // Each output block scans every record in its high-row fiber.
+        // Split by input work, since the first-block output stays small.
         (0..block_count).into_par_iter().map(fold_block).collect()
     } else {
         (0..block_count).map(fold_block).collect()
@@ -849,6 +921,7 @@ fn fold_coefficient_sources(
 #[cfg(test)]
 mod slack_weight_tests {
     use super::*;
+    use crate::protocol::projection::cores::ProjectionCores;
     use crate::protocol::FalconDegree;
 
     #[test]
@@ -860,7 +933,11 @@ mod slack_weight_tests {
             let rest_weights = (0..geometry.rest_size() * FIRST_CHANNELS)
                 .map(|index| E::from_u64((index as u64 % 97) + 1))
                 .collect::<Vec<_>>();
-            let actual = slack_projection_weights(&geometry, &cores, &rest_weights);
+            let actual = slack_projection_weights::<FIRST_CHANNELS, NORM_PREFIX_WIDTH>(
+                &geometry,
+                |group| cores.norm(group, 1),
+                &rest_weights,
+            );
 
             let mut expected = vec![E::zero(); 4 * geometry.records];
             for high in 0..geometry.rest_size() {
@@ -891,6 +968,65 @@ mod slack_weight_tests {
 mod tests {
     use super::*;
     use crate::protocol::stage::evaluate_compressed;
+    use crate::protocol::FalconDegree;
+
+    #[test]
+    fn balanced_projection_fold_preserves_mixed_integer_widths() {
+        let geometry = Geometry::new(FalconDegree::Falcon512, 256).unwrap();
+        let cells = geometry.n * geometry.records;
+        let low_records = geometry.low_records();
+        let batch = FalconWitness {
+            live_rows: geometry.records,
+            padded_rows: geometry.records,
+            h: vec![0; cells],
+            t: vec![0; cells],
+            s1: (0..cells).map(|i| (i * 13) as i16).collect(),
+            s2: vec![0; cells],
+            v: vec![0; cells],
+            slack: vec![0; 4 * geometry.records],
+        };
+        let delta: Vec<_> = (0..cells)
+            .map(|i| {
+                let fiber = i / (geometry.n * low_records);
+                if (FOLD_TILE..2 * FOLD_TILE).contains(&fiber) {
+                    [i32::MIN, i32::MAX][i % 2]
+                } else {
+                    i32::from((i * 29) as i16)
+                }
+            })
+            .collect();
+        let wide = vec![i64::MIN + 7; geometry.n];
+        let delta_row = |row: usize| {
+            if row / low_records == 2 * FOLD_TILE {
+                Err(wide.as_slice())
+            } else {
+                Ok(&delta[row * geometry.n..][..geometry.n])
+            }
+        };
+        let point: Vec<_> = (0..geometry.rest_bits)
+            .map(|i| E::new(F::from_u64(i as u64 + 2), F::from_u64(5)))
+            .collect();
+        let (s1, folded_delta) =
+            fold_coefficient_sources_with(&batch, &geometry, &point, delta_row);
+        let eq = eq_table(&point);
+        for cell in 0..s1.len() {
+            let low = cell / geometry.n;
+            let column = cell % geometry.n;
+            let mut expected_s1 = E::zero();
+            let mut expected_delta = E::zero();
+            for (high, &weight) in eq.iter().enumerate() {
+                let row = high * low_records + low;
+                let quotient = match delta_row(row) {
+                    Ok(row) => i64::from(row[column]),
+                    Err(row) => row[column],
+                };
+                expected_s1 += weight * E::from_i64(i64::from(batch.s1[row * geometry.n + column]));
+                expected_delta += weight * E::from_i64(quotient);
+            }
+            assert_eq!(s1[cell], expected_s1);
+            assert_eq!(folded_delta[cell], expected_delta);
+        }
+    }
 
     #[test]
     fn rest_round_compression_recovers_quadratics_from_g0_g2_and_claim() {

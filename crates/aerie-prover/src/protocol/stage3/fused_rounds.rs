@@ -354,6 +354,11 @@ impl<'a> Engine<'a> {
     pub(super) fn claim(&self) -> E {
         self.claims.iter().copied().sum()
     }
+    pub(super) fn ring_evaluation(&self) -> E {
+        assert_eq!(self.round, self.rounds);
+        self.core[3]
+    }
+
     pub(super) fn terminal_evaluations(&self) -> [E; 9] {
         assert_eq!(self.round, self.rounds);
         [

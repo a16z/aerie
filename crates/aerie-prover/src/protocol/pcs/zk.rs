@@ -20,12 +20,14 @@ use akita_types::{OpeningClaims, PolynomialGroupClaims};
 use akita_verifier::{AkitaVerifier, SetupMode};
 use akita_zk_common::{
     AkitaCompletionCommitment, AkitaCompletionProof, CompletionFp64Aux2, CompletionFp64Z26,
+    CompletionPcsVerifier,
 };
 use akita_zk_prover::{
     prove_standalone_zk_opening, AkitaCompletionHint, AkitaCompletionProver, CompletionPcsProver,
     StandaloneZkOpeningTimingsNs,
 };
 use akita_zk_verifier::{replay_standalone_prefix, AkitaCompletionVerifier};
+use jolt_transcript::Transcript;
 use rand_core::OsRng;
 
 use crate::protocol::manifest::{CommitmentManifest, GROUP_COUNT};
@@ -242,8 +244,8 @@ impl FalconZkProver {
 pub(super) type Backend = akita_pcs::CpuBackend<BaseField, OpeningField>;
 
 pub(super) struct CompletionProver {
-    z: TrustedScheduleCatalog<CompletionFp64Z26>,
-    aux: TrustedScheduleCatalog<CompletionFp64Aux2>,
+    pub(super) z: TrustedScheduleCatalog<CompletionFp64Z26>,
+    pub(super) aux: TrustedScheduleCatalog<CompletionFp64Aux2>,
     setup: akita_pcs::AkitaProverSetup<BaseField>,
     backend: Backend,
     pub(super) verifier: FalconZkCompletionVerifier,
@@ -267,11 +269,26 @@ impl CompletionProver {
         )?;
         let z = catalog::<CompletionFp64Z26>(vec![], z)?;
         let aux = catalog::<CompletionFp64Aux2>(vec![z_profile], aux)?;
+        Self::from_catalogs(nu_z, nu_aux, z, aux)
+    }
+
+    pub(super) fn from_catalogs(
+        nu_z: usize,
+        nu_aux: usize,
+        z: TrustedScheduleCatalog<CompletionFp64Z26>,
+        aux: TrustedScheduleCatalog<CompletionFp64Aux2>,
+    ) -> Result<Self, AkitaError> {
+        let z_profile = z
+            .resolve_key(&ScheduleLookupKey::single(PolynomialGroupLayout::new(
+                nu_z, 1,
+            )))?
+            .profiles()
+            .final_group;
         let selection = aux
-            .catalog()
-            .rows()
-            .next()
-            .ok_or(AkitaError::InvalidProof)?
+            .resolve_key(&ScheduleLookupKey {
+                precommitteds: vec![z_profile],
+                ..ScheduleLookupKey::single(PolynomialGroupLayout::new(nu_aux, 1))
+            })?
             .selection();
         let scheme = AkitaCommitmentScheme::new(aux.clone());
         let setup = scheme.setup_prover(nu_z.max(nu_aux), 2)?;
@@ -317,6 +334,7 @@ impl CompletionProver {
         OpeningField,
         Commitment = AkitaCompletionCommitment,
         OpeningProof = AkitaCompletionProof,
+        OpeningHint = AkitaCompletionHint<BaseField, GroupHandle>,
     > + 'a {
         AkitaCompletionProver::new(
             self.verifier.clone(),
@@ -351,6 +369,97 @@ impl CompletionProver {
                     handle_aux: out_aux.private_handle,
                 })
             },
+        )
+    }
+}
+
+/// Own the completion backend and its imported prefix handles so the
+/// prepared tail can outlive any one proof.
+pub(super) struct CachedCompletion {
+    pub(super) inner: CompletionProver,
+    prefixes: akita_prover::SetupPrefixProverRegistry<BaseField, GroupHandle>,
+}
+
+impl CachedCompletion {
+    pub(super) fn new(inner: CompletionProver) -> Result<Self, AkitaError> {
+        let prefixes = inner.prefixes()?;
+        Ok(Self { inner, prefixes })
+    }
+}
+
+impl CompletionPcsVerifier<BaseField, OpeningField> for CachedCompletion {
+    type Commitment = AkitaCompletionCommitment;
+    type OpeningProof = AkitaCompletionProof;
+
+    fn absorb_commitment<T: Transcript>(
+        &self,
+        commitment: &Self::Commitment,
+        transcript: &mut T,
+    ) -> Result<(), AkitaError> {
+        self.inner
+            .verifier
+            .absorb_commitment(commitment, transcript)
+    }
+
+    fn verify_opening(
+        &self,
+        commitment: &Self::Commitment,
+        nu_z: usize,
+        nu_aux: usize,
+        r_z: &[OpeningField],
+        v_z: OpeningField,
+        r_aux: &[OpeningField],
+        v_aux: OpeningField,
+        proof: &Self::OpeningProof,
+        session_tag: &[u8; 32],
+    ) -> Result<(), AkitaError> {
+        self.inner.verifier.verify_opening(
+            commitment,
+            nu_z,
+            nu_aux,
+            r_z,
+            v_z,
+            r_aux,
+            v_aux,
+            proof,
+            session_tag,
+        )
+    }
+}
+
+impl CompletionPcsProver<BaseField, OpeningField> for CachedCompletion {
+    type OpeningHint = AkitaCompletionHint<BaseField, GroupHandle>;
+
+    fn commit_completion_groups(
+        &self,
+        z: Vec<i32>,
+        aux: Vec<i8>,
+        nu_z: usize,
+        nu_aux: usize,
+    ) -> Result<(Self::Commitment, Self::OpeningHint), AkitaError> {
+        self.inner
+            .pcs(&self.prefixes)
+            .commit_completion_groups(z, aux, nu_z, nu_aux)
+    }
+
+    fn prove_opening(
+        &self,
+        commitment: &Self::Commitment,
+        hint: Self::OpeningHint,
+        r_z: &[OpeningField],
+        v_z: OpeningField,
+        r_aux: &[OpeningField],
+        v_aux: OpeningField,
+        session_tag: &[u8; 32],
+    ) -> Result<Self::OpeningProof, AkitaError> {
+        self.inner.pcs(&self.prefixes).prove_opening(
+            commitment,
+            hint,
+            r_z,
+            v_z,
+            r_aux,
+            v_aux,
+            session_tag,
         )
     }
 }

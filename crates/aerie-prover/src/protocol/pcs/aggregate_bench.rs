@@ -33,6 +33,58 @@ fn full_aggregate_case() {
     });
 }
 
+#[test]
+#[ignore = "release Balanced projection timing"]
+fn balanced_projection_cost() {
+    use aerie_falcon::protocol::projection::balanced::{
+        BalancedCores, BalancedProfile, MASK_CELLS, NONCE_BYTES,
+    };
+    use aerie_falcon::protocol::projection::profile::Geometry;
+    use aerie_falcon::protocol::FalconDegree;
+    use jolt_field::Ring as _;
+
+    use crate::substrate::OpeningField as E;
+
+    let worker = rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .build()
+        .unwrap();
+    worker.install(|| {
+        for (degree, records) in [
+            (FalconDegree::Falcon512, 16),
+            (FalconDegree::Falcon512, 65_536),
+            (FalconDegree::Falcon1024, 65_536),
+        ] {
+            let geometry = Geometry::new(degree, records).unwrap();
+            let profile = BalancedProfile::new(degree, records).unwrap();
+            let lambda: [E; MASK_CELLS] = std::array::from_fn(|i| E::from_u64(i as u64 + 2));
+            let coefficient = vec![E::from_u64(23); geometry.logn + geometry.record_bits];
+            let slack = vec![E::from_u64(29); 2 + geometry.record_bits];
+            let elapsed = std::array::from_fn::<_, 7, _>(|i| {
+                let start = Instant::now();
+                let cores =
+                    BalancedCores::derive(&[i as u8; NONCE_BYTES], &geometry, records, profile);
+                std::hint::black_box(cores.weights_at(
+                    &geometry,
+                    profile,
+                    &lambda,
+                    &coefficient,
+                    &slack,
+                ));
+                start.elapsed()
+            });
+            let mut elapsed = elapsed;
+            elapsed.sort_unstable();
+            eprintln!(
+                "balanced_1t degree={} records={records} median_ms={:.3} samples={:?}",
+                degree.degree(),
+                ms(elapsed[3]),
+                elapsed.map(ms)
+            );
+        }
+    });
+}
+
 fn run<P: AggregationParams + HonestParams>(kind: &str, records: usize) {
     let start = Instant::now();
     let (statement, witness) =

@@ -130,19 +130,29 @@ pub struct Continuation {
     pub session: [u8; 32],
 }
 
-struct Replay<'a> {
-    transcript: ZkTranscript,
+enum Challenges<'a> {
+    Verifier(&'a mut ZkTranscript),
+    Prover {
+        values: std::slice::Iter<'a, (String, Vec<E>)>,
+        session: [u8; 32],
+    },
+}
+
+struct RelationBuilder<'a> {
+    challenges: Challenges<'a>,
     messages: &'a [E],
     cursor: usize,
     relation: ResidualRelation<E>,
 }
 
-impl Replay<'_> {
+impl RelationBuilder<'_> {
     fn take(&mut self, site: &str, len: usize) -> Vec<Row> {
         let start = self.cursor;
         self.cursor += len;
         let values = &self.messages[start..self.cursor];
-        self.transcript.bind(site, &encode_extensions(values));
+        if let Challenges::Verifier(transcript) = &mut self.challenges {
+            transcript.bind(site, &encode_extensions(values));
+        }
         values
             .iter()
             .enumerate()
@@ -151,9 +161,17 @@ impl Replay<'_> {
     }
 
     fn challenge(&mut self, site: &str, count: usize) -> Vec<E> {
-        self.transcript
-            .challenge_extensions(site, count)
-            .expect("unbounded canonical sampler")
+        match &mut self.challenges {
+            Challenges::Verifier(transcript) => transcript
+                .challenge_extensions(site, count)
+                .expect("unbounded canonical sampler"),
+            Challenges::Prover { values, .. } => {
+                let (recorded_site, challenges) = values.next().expect("stage challenge");
+                assert_eq!(recorded_site, site);
+                assert_eq!(challenges.len(), count);
+                challenges.clone()
+            }
+        }
     }
 
     fn ordinary(
@@ -233,6 +251,74 @@ pub fn replay<C>(
 where
     C: Copy + Sync + Into<i64>,
 {
+    build_continuation(
+        Challenges::Verifier(&mut transcript),
+        geometry,
+        output,
+        public.records,
+        pad_layout,
+        messages,
+        |lambda, projection, slack| cores.weights_at(geometry, profile, lambda, projection, slack),
+        |projection| {
+            super::ring::target_evaluation(
+                geometry.degree,
+                geometry.records,
+                public.records,
+                public.t,
+                projection,
+            )
+        },
+        |projection, point| {
+            public
+                .h
+                .functional_evaluation(geometry.records, projection, point)
+        },
+    )
+}
+
+/// Build the residual rows from values already evaluated by the prover.
+#[doc(hidden)]
+#[allow(clippy::too_many_arguments)]
+pub fn continuation_from_prover(
+    geometry: &Geometry,
+    output: &BalancedOutputs,
+    records: usize,
+    pad_layout: &PadLayout,
+    messages: &[E],
+    challenges: &[(String, Vec<E>)],
+    session: [u8; 32],
+    projection_weights: [E; 3],
+    target: E,
+    ring: E,
+) -> Result<Continuation, AggregationError> {
+    build_continuation(
+        Challenges::Prover {
+            values: challenges.iter(),
+            session,
+        },
+        geometry,
+        output,
+        records,
+        pad_layout,
+        messages,
+        |_, _, _| projection_weights,
+        |_| target,
+        |_, _| ring,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_continuation(
+    challenges: Challenges<'_>,
+    geometry: &Geometry,
+    output: &BalancedOutputs,
+    records: usize,
+    pad_layout: &PadLayout,
+    messages: &[E],
+    projection_weights: impl FnOnce(&[E; MASK_CELLS], &[E], &[E]) -> [E; 3],
+    target: impl FnOnce(&[E]) -> E,
+    ring: impl FnOnce(&[E], &[E]) -> E,
+) -> Result<Continuation, AggregationError> {
     let degree = geometry.degree;
     let logn = geometry.logn;
     let rounds = logn + geometry.record_bits;
@@ -240,14 +326,14 @@ where
     if messages.len() != expected {
         return Err(MalformedProof::StageShape.into());
     }
-    let mu = transcript.challenge_extensions(MU_SITE, MASK_VARS)?;
-    let lambda: [E; MASK_CELLS] = eq_table(&mu).try_into().expect("eight-bit equality table");
-    let mut replay = Replay {
-        transcript,
+    let mut replay = RelationBuilder {
+        challenges,
         messages,
         cursor: 0,
         relation: ResidualRelation::new(pad_layout.clone(), 1),
     };
+    let mu = replay.challenge(MU_SITE, MASK_VARS);
+    let lambda: [E; MASK_CELLS] = eq_table(&mu).try_into().expect("eight-bit equality table");
     let mask = replay.take(MASK_CLAIMS_SITE, 3);
     for sign in &mask[1..] {
         replay.product(sign, sign.clone(), Row::constant(E::one()));
@@ -272,13 +358,8 @@ where
     let projection = &claims1[2 * sources..];
     let (projection_point, slack_projection_point) =
         stage1::reindex_projection_points(degree, &point1);
-    let [w_s1, w_e, w_delta] = cores.weights_at(
-        geometry,
-        profile,
-        &lambda,
-        &projection_point,
-        &slack_projection_point,
-    );
+    let [w_s1, w_e, w_delta] =
+        projection_weights(&lambda, &projection_point, &slack_projection_point);
     let mut pairs = Vec::with_capacity(sources + 2);
     for (i, pair) in claims1[..2 * sources].as_chunks::<2>().0.iter().enumerate() {
         let skip = if i == 2 { logn } else { 0 };
@@ -342,13 +423,7 @@ where
         .challenge(stage3::GAMMA_SITE, 12)
         .try_into()
         .expect("twelve relations");
-    let target = super::ring::target_evaluation(
-        degree,
-        geometry.records,
-        public.records,
-        public.t,
-        &projection_point,
-    );
+    let target = target(&projection_point);
     let public_claim = stage3::stage_claim(
         &gamma,
         &stage2::Stage2Output {
@@ -356,7 +431,7 @@ where
             folded_digits: [E::zero(); 6],
         },
         degree,
-        public.records,
+        records,
         &stage1::Stage1Output {
             point: Vec::new(),
             basis16_claims: Vec::new(),
@@ -407,9 +482,7 @@ where
             magnitude.scale(E::from_i64(coefficient) * gamma[7] * row_eq),
         ));
     }
-    let ring = public
-        .h
-        .functional_evaluation(geometry.records, &projection_point, &point3);
+    let ring = ring(&projection_point, &point3);
     pairs.push(product_pair(sign, magnitude.scale(gamma[9] * ring)));
     let budget = u0
         .add_scaled(u1, E::from_i64(8))
@@ -449,7 +522,13 @@ where
         .affine
         .push(claim.add_scaled(&scalar, -weight));
     debug_assert_eq!(replay.cursor, expected);
-    let session = replay.transcript.squeeze("pcs/session");
+    let session = match replay.challenges {
+        Challenges::Verifier(transcript) => transcript.squeeze("pcs/session"),
+        Challenges::Prover { values, session } => {
+            assert_eq!(values.len(), 0);
+            session
+        }
+    };
     Ok(Continuation {
         relation: replay.relation,
         stage3_point: point3,

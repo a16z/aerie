@@ -213,6 +213,27 @@ pub(crate) fn prove_prepared(
     prepared: Prepared,
     transcript: &mut impl PioTranscript,
 ) -> Result<(Stage3Proof, Stage3Output), AggregationError> {
+    prove_prepared_with_endpoints(
+        batch,
+        tables,
+        coefficients,
+        stage1,
+        stage2,
+        prepared,
+        transcript,
+    )
+    .map(|(proof, output, _, _)| (proof, output))
+}
+
+pub(crate) fn prove_prepared_with_endpoints(
+    batch: &FalconWitness,
+    tables: &SourceTables,
+    coefficients: &PreparedCoefficients<'_>,
+    stage1: &Stage1Output,
+    stage2: &Stage2Output,
+    prepared: Prepared,
+    transcript: &mut impl PioTranscript,
+) -> Result<(Stage3Proof, Stage3Output, E, E), AggregationError> {
     let degree = FalconDegree::from_degree(batch.degree())?;
     let records = batch.padded_rows;
     tracing::info_span!("stage3_driver_setup", phase = "validate").in_scope(
@@ -264,7 +285,7 @@ pub(crate) fn prove_prepared(
         point,
         terminal_evaluations,
     };
-    Ok((proof, output))
+    Ok((proof, output, target, engine.ring_evaluation()))
 }
 #[cfg(test)]
 mod tests {
