@@ -1881,13 +1881,13 @@ pub(super) mod tests {
                 assert_eq!(engine.claims[id], expected);
             }
             reference.bind(round, challenge);
-            for (cell, values) in engine.core.chunks_exact(4).enumerate() {
+            for (cell, values) in engine.core.as_chunks::<4>().0.iter().enumerate() {
                 for (lane, value) in values.iter().take(3).enumerate() {
                     assert_eq!(*value, reference.lanes[lane][cell]);
                 }
             }
             if round >= 2 {
-                for (cell, values) in engine.digits.chunks_exact(3).enumerate() {
+                for (cell, values) in engine.digits.as_chunks::<3>().0.iter().enumerate() {
                     for (lane, value) in values.iter().enumerate() {
                         assert_eq!(*value, reference.lanes[lane + 4][cell]);
                     }

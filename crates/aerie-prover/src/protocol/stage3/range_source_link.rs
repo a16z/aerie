@@ -289,13 +289,16 @@ mod tests {
         let suffix = eq_table(&point[round + 1..]);
         let prefix = gamma * eq_evaluation(&point[..round], challenges);
         let ell = E::one() - point[round] + x * (point[round] + point[round] - E::one());
-        let inner = table
-            .chunks_exact(2)
-            .zip(&suffix)
-            .fold(E::zero(), |sum, (pair, &weight)| {
-                let value = pair[0] + x * (pair[1] - pair[0]);
-                sum + weight * value * (value + E::one())
-            });
+        let inner =
+            table
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .zip(&suffix)
+                .fold(E::zero(), |sum, (pair, &weight)| {
+                    let value = pair[0] + x * (pair[1] - pair[0]);
+                    sum + weight * value * (value + E::one())
+                });
         prefix * ell * inner
     }
 
@@ -444,16 +447,15 @@ mod tests {
                         .iter()
                         .enumerate()
                         .flat_map(|(source, table)| {
-                            table
-                                .chunks_exact(2)
-                                .enumerate()
-                                .map(move |(pair, values)| {
+                            table.as_chunks::<2>().0.iter().enumerate().map(
+                                move |(pair, values)| {
                                     let weight = linear_first[pair % linear_first.len()]
                                         * linear_second[pair / linear_first.len()];
                                     weight
                                         * E::from_u64(1_u64 << (3 * source))
                                         * (values[0] + x * (values[1] - values[0]))
-                                })
+                                },
+                            )
                         })
                         .fold(E::zero(), |sum, term| sum + term);
                     assert_eq!(linear_constant + x * linear_slope, direct_linear);

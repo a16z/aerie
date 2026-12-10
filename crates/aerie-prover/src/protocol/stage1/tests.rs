@@ -2,7 +2,8 @@ use crate::protocol::projection::{ProjectionOutputs, OUTPUT_COUNT};
 use crate::StatementMismatch;
 use aerie_falcon_statement::DirectParams;
 use aerie_falcon_witness::DirectRow;
-use jolt_field::Ring as _;
+use akita_params::COMPRESSION_TARGET_BYTES;
+use jolt_field::{CanonicalBytes, Ring as _};
 
 use crate::protocol::manifest::{CommitmentManifest, GroupRole};
 use crate::protocol::projection;
@@ -203,10 +204,7 @@ fn transcript_pair(
         GroupRole::Budget,
     ];
     for (role_index, role) in roles.into_iter().enumerate() {
-        let mut payload = [0; 128];
-        for atom in 0..16 {
-            payload[8 * atom] = (role_index + 1) as u8;
-        }
+        let payload = commitment_payload(role_index);
         prover.absorb_group_commitment(role, &payload).unwrap();
         verifier.absorb_group_commitment(role, &payload).unwrap();
     }
@@ -233,14 +231,19 @@ fn verifier_for_work(
     .into_iter()
     .enumerate()
     {
-        let mut payload = [0; 128];
-        for atom in 0..16 {
-            payload[8 * atom] = (role_index + 1) as u8;
-        }
+        let payload = commitment_payload(role_index);
         verifier.absorb_group_commitment(role, &payload).unwrap();
     }
     verifier.derive_projection_seed().unwrap();
     verifier.finish().unwrap()
+}
+
+fn commitment_payload(role_index: usize) -> [u8; COMPRESSION_TARGET_BYTES] {
+    let mut payload = [0; COMPRESSION_TARGET_BYTES];
+    for coefficient in payload.as_chunks_mut::<{ F::NUM_BYTES }>().0 {
+        coefficient[0] = (role_index + 1) as u8;
+    }
+    payload
 }
 
 fn test_record(manifest: &CommitmentManifest) -> [u8; 398] {

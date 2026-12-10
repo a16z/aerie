@@ -1421,7 +1421,9 @@ mod tests {
                 group.bind(challenge).unwrap();
                 fresh.bind(challenge).unwrap();
                 expected = expected
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|rows| {
                         core::array::from_fn(|lane| {
                             rows[0][lane] + challenge * (rows[1][lane] - rows[0][lane])
@@ -1537,7 +1539,9 @@ mod tests {
             .iter()
             .map(|source| {
                 source
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|pair| {
                         (range_image_index(pair[0]) * RANGE_IMAGE_PATTERNS
                             + range_image_index(pair[1])) as u8
@@ -1611,7 +1615,7 @@ mod tests {
                             })
                             .collect();
                     let mut expected = [E::zero(); QUADRATIC_COEFFICIENTS];
-                    for (pair, rows) in dense.chunks_exact(2).enumerate() {
+                    for (pair, rows) in dense.as_chunks::<2>().0.iter().enumerate() {
                         let equality_weight = remaining_point.iter().enumerate().fold(
                             E::one(),
                             |weight, (bit, &r)| {
@@ -1658,7 +1662,9 @@ mod tests {
                     let challenge = random_extension(&mut state);
                     group.bind(challenge).unwrap();
                     dense = dense
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .map(|rows| {
                             rows[0]
                                 .iter()

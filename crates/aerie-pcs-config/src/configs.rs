@@ -188,7 +188,7 @@ mod tests {
                 max_num_batched_polys,
             )
             .expect("direct-only catalog requirements");
-            assert!(requirements.prefix_slot_ids().is_empty());
+            assert_eq!(requirements.prefix_slot_ids(), []);
         }
 
         inspect(Fp64SignedWidth4::catalog().expect("width4 catalog"), 14, 86);

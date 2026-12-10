@@ -8,6 +8,8 @@ use akita_pcs::CommitmentHandle;
 mod commit;
 mod group;
 mod opening;
+#[cfg(test)]
+mod opening_bench;
 mod prover;
 mod setup;
 
@@ -568,9 +570,9 @@ mod tests {
     fn compact_group_materialization_matches_the_semantic_i64_table() {
         let compact = [i16::MIN, -8192, -1, 0, 1, 8191, 16_384, i16::MAX];
         let wide = compact.map(i64::from);
-        assert!(
-            group_polynomial(&compact).expect("compact polynomial")
-                == group_polynomial(&wide).expect("wide polynomial")
+        assert_eq!(
+            group_polynomial(&compact).expect("compact polynomial"),
+            group_polynomial(&wide).expect("wide polynomial")
         );
     }
 

@@ -59,7 +59,9 @@ use akita_planner::emit::{
     bounded_parallel_filter_map, offline_planning_worker_count, publish_artifact_outputs,
     render_schedule_artifact_outputs_with_validation, MaterializationDiagnostics,
 };
-use akita_planner::emit::{GroupedGenerationRequest, PrecommittedProducer, PreplannedSchedule};
+use akita_planner::emit::{
+    GroupedGenerationRequest, PlannerCost, PrecommittedProducer, PreplannedSchedule,
+};
 use akita_planner::{find_schedule, EmitSpec};
 use std::any::TypeId;
 use std::path::{Path, PathBuf};
@@ -298,7 +300,7 @@ fn preplanned_scalar_for_keys<Cfg: CommitmentConfig + 'static>(
                 .map(|(_, _, schedule)| PreplannedSchedule {
                     key: ScheduleLookupKey::single(key),
                     schedule: schedule.clone(),
-                    planner_cost: Default::default(),
+                    planner_cost: PlannerCost::default(),
                 })
         })
         .collect()
@@ -667,7 +669,7 @@ fn audit_revision_metadata_is_strict() {
     assert_eq!(report["akita_revision"], actual_revision);
 }
 
-fn width14_spec(output_dir: PathBuf, scalar_keys: &[(usize, usize)]) -> EmitSpec {
+fn width14_spec(output_dir: &Path, scalar_keys: &[(usize, usize)]) -> EmitSpec {
     // Reuse complete scalar rows as precommit profiles for every width-14
     // layout in this catalog. Partial-ring layouts, when added, belong only in
     // grouped requests and are planned by `planned_precommit_profile`.
@@ -699,7 +701,7 @@ fn width4_grouped_requests(
 }
 
 fn width4_spec(
-    output_dir: PathBuf,
+    output_dir: &Path,
     scalar_keys: &[(usize, usize)],
     grouped_requests: Vec<GroupedGenerationRequest>,
 ) -> EmitSpec {
@@ -1530,8 +1532,8 @@ fn regenerate() {
         };
     prewarm_scalar_preplans(&scalar_preplan_keys(wide, narrow));
     let specs = [
-        width14_spec(output_dir.clone(), wide),
-        width4_spec(output_dir, narrow, width4_grouped_requests(grouped)),
+        width14_spec(&output_dir, wide),
+        width4_spec(&output_dir, narrow, width4_grouped_requests(grouped)),
     ];
     publish_catalogs(&specs);
     if let Some(path) = audit_path {

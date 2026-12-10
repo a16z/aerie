@@ -271,7 +271,7 @@ mod tests {
                     .collect();
                 for challenge in challenges {
                     let plan = LiftedFoldPlan::new(&table, challenge);
-                    for pair in table.chunks_exact(2) {
+                    for pair in table.as_chunks::<2>().0 {
                         let [low, high] = [i64::from(pair[0]), i64::from(pair[1])];
                         assert_eq!(
                             plan.fold_pair(low, high),
@@ -293,7 +293,9 @@ mod tests {
         for log_len in [1, 5, 12, 13, 14, 17] {
             let table = sample_point(&mut transcript, "table", 1 << log_len).unwrap();
             let expected: Vec<E> = table
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| pair[0] + (pair[1] - pair[0]) * challenge)
                 .collect();
             let mut folded = table;
@@ -381,7 +383,9 @@ mod tests {
         }
         for challenge in [E::zero(), E::one(), sample(&mut transcript, "r").unwrap()] {
             let expected: Vec<_> = table
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     let low = i64::from(pair[0]);
                     let high = i64::from(pair[1]);
@@ -401,7 +405,9 @@ mod tests {
                 .map(|i| offset + (i * 37) % (width + 1))
                 .collect();
             let expected: Vec<_> = table
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|p| E::from_i64(p[0]) + E::from_i64(p[1] - p[0]) * challenge)
                 .collect();
             assert_eq!(fold_lifted_i64(&table, challenge), expected);

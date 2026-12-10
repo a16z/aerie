@@ -1097,7 +1097,9 @@ mod tests {
         }
         for (source, (digits, minimum)) in native.into_iter().zip(COEFFICIENT_MINIMA).enumerate() {
             let expected_image: Vec<u8> = digits
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     const IMAGES: [i16; 8] = [0, 2, 6, 12, 20, 30, 42, 56];
                     let image = |digit: i8| {
@@ -1109,7 +1111,9 @@ mod tests {
                 })
                 .collect();
             let expected_raw: Vec<u8> = digits
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     let index =
                         |digit: i8| u8::try_from(i16::from(digit) - i16::from(minimum)).unwrap();
