@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use akita_error::AkitaError;
-use akita_pcs::DensePoly;
+use akita_pcs::{custom_source::SignedBlockPoly, DensePoly};
 #[cfg(any(test, feature = "internals"))]
 use jolt_field::One as _;
 use jolt_field::{Ring as _, Zero as _};
@@ -120,6 +120,87 @@ impl SignedGroup<'_> {
                 .map(|cells| group_polynomial(cells))
                 .collect::<Result<_, _>>()?),
         }
+    }
+
+    /// Preserve the narrow coefficient representation for the standalone PCS.
+    pub(super) fn signed_block_polynomials(&self) -> Result<Vec<SignedBlockPoly>, Error> {
+        let cells = self.logical_cells();
+        let len = pcs_length(cells);
+        let vars = len.ilog2() as usize;
+        Ok(match self {
+            Self::I16(source) => {
+                vec![SignedBlockPoly::i16(source.to_vec(), vars)?]
+            }
+            Self::MultiI8Three(_) | Self::S2Sources { .. } => (0..self.polynomial_count())
+                .map(|poly| {
+                    let mut values = vec![0; cells];
+                    self.decode_i8(poly, 0, &mut values);
+                    SignedBlockPoly::i8(values, vars)
+                })
+                .collect::<Result<_, _>>()?,
+            #[cfg(any(test, feature = "internals"))]
+            Self::OwnedI64(_) => return Err(Error::internal("expected canonical Falcon cells")),
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn bench_evaluations(&self, point: &[OpeningField]) -> Vec<OpeningField> {
+        use akita_params::lagrange_weights;
+        use jolt_field::ExtField;
+        #[cfg(feature = "parallel")]
+        use rayon::prelude::*;
+
+        // The low/high tensor split keeps the weights well below domain size.
+        // The trailing physical coordinates are zero for the PCS zero extension.
+        let vars = self.logical_cells().ilog2() as usize;
+        let split = vars.min(12);
+        let low = lagrange_weights(&point[..split]).unwrap();
+        let high = lagrange_weights(&point[split..vars]).unwrap();
+        let chunk = low.len();
+        (0..self.polynomial_count())
+            .map(|poly| {
+                let contribution = |(i, weight): (usize, &OpeningField)| {
+                    let start = i * chunk;
+                    let inner = match self {
+                        Self::I16(values) => values[start..start + chunk].iter().zip(&low).fold(
+                            OpeningField::zero(),
+                            |acc, (&cell, &w)| {
+                                acc + w.mul_base(BaseField::from_i64(i64::from(cell)))
+                            },
+                        ),
+                        Self::MultiI8Three(_) | Self::S2Sources { .. } => {
+                            let mut bytes = [0; 1 << 12];
+                            let bytes = &mut bytes[..chunk];
+                            self.decode_i8(poly, start, bytes);
+                            let lookup = i8_field_values();
+                            bytes
+                                .iter()
+                                .zip(&low)
+                                .fold(OpeningField::zero(), |acc, (&cell, &w)| {
+                                    acc + w.mul_base(lookup[usize::from(cell as u8)])
+                                })
+                        }
+                        Self::OwnedI64(_) => {
+                            unreachable!("benchmarks use canonical Falcon witnesses")
+                        }
+                    };
+                    inner * *weight
+                };
+                #[cfg(feature = "parallel")]
+                let value = high
+                    .par_iter()
+                    .enumerate()
+                    .map(contribution)
+                    .reduce(OpeningField::zero, |a, b| a + b);
+                #[cfg(not(feature = "parallel"))]
+                let value = high
+                    .iter()
+                    .enumerate()
+                    .map(contribution)
+                    .fold(OpeningField::zero(), |a, b| a + b);
+                value
+            })
+            .collect()
     }
 
     /// Decode cells `start..start + output.len()` of polynomial `poly` of a

@@ -12,6 +12,8 @@ use jolt_field::CanonicalBytes;
 
 mod setup;
 mod verifier;
+#[doc(hidden)]
+pub mod zk;
 
 pub use setup::FalconVerifierSetup;
 #[doc(hidden)]

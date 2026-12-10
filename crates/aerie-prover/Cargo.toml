@@ -13,6 +13,7 @@ description = "Proving API for Aerie Falcon signature aggregation."
 [features]
 default = ["parallel"]
 internals = ["aerie-falcon/internals"]
+pcs-bench = ["parallel", "dep:postcard", "dep:serde"]
 honest-vectors = ["aerie-falcon-witness/honest-vectors"]
 parallel = [
   "dep:rayon",
@@ -40,11 +41,21 @@ akita-sumcheck = { workspace = true }
 akita-transcript = { workspace = true }
 akita-types = { workspace = true }
 akita-verifier = { workspace = true }
+akita-planner = { workspace = true }
+akita-prover = { workspace = true }
+jolt-zk = { workspace = true }
+akita-zk-common = { workspace = true }
+akita-zk-prover = { workspace = true }
+akita-zk-verifier = { workspace = true }
+rand_core = { workspace = true }
 tracing = { workspace = true }
 shake = { workspace = true }
 jolt-transcript = { workspace = true, features = ["prover-entropy", "prover-grinding"] }
 spongefish = { workspace = true, features = ["yolocrypto"] }
 rayon = { workspace = true, optional = true }
+
+postcard = { version = "1", default-features = false, features = ["alloc"], optional = true }
+serde = { workspace = true, optional = true }
 
 [dev-dependencies]
 aerie-falcon = { workspace = true, features = ["internals"] }

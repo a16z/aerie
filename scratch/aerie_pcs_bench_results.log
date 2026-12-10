@@ -1,0 +1,667 @@
+
+case=512/16/clear uptime_before=1:23  up  5:24, 1 user, load averages: 67.76 66.56 96.53
+
+running 1 test
+case=512/16/clear commit_ms=11.701 open_ms=274.043 commit_plus_open_ms=285.744 verify_1t_ms=6.345 verify_16t_ms=6.176 commitments_bytes=1024 opening_proof_bytes=65540 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 0.33s
+
+witness_ready
+setup_ready clear_catalog=shipped
+commit_finished
+open_finished
+verify_1t_finished
+        0.33 real         0.33 user         0.09 sys
+           132775936  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                8513  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               35738  involuntary context switches
+          4878014274  instructions retired
+          1412814181  cycles elapsed
+           114934528  peak memory footprint
+case=512/16/clear peak_rss_bytes=132775936 peak_rss_mib=126.625
+case=512/16/clear status=exit status: 0 result_present=true uptime_after=1:23  up  5:24, 1 user, load averages: 67.76 66.56 96.53
+
+case=512/16/zk uptime_before=1:23  up  5:24, 1 user, load averages: 67.76 66.56 96.53
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/16/zk commit_ms=283.722 open_ms=16058.064 commit_plus_open_ms=16341.786 verify_1t_ms=43.687 verify_16t_ms=79.068 commitments_bytes=1024 opening_proof_bytes=84382 pad_bytes=257 masked_prefix_bytes=11326 masked_values_bytes=210 tail_sigma_bytes=291 completion_bytes=72298 projection_bytes=1930
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 148.42s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 2417792, masked_prefix_ns: 3439959292, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 155013541, sigma_attempts: 1, sigma: SigmaTimings { coins_ns: 221063386, cdt_ns: 109372433, exp_ns: 89119536, map_ns: 44027125, quadratic_ns: 3489000, bin_ns: 544375, commit_ns: 4327709, response_ns: 5684000 }, completion: CompletionTimingsNs { commit_ns: 242666125, projection_ns: 43862042, product_sumcheck_ns: 5224250, linear_weights_ns: 1085072458, fused_sumcheck_ns: 633309166, akita_opening_ns: 10358328417 } } }
+verify_1t_finished
+      148.43 real       116.64 user         0.93 sys
+          1459503104  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              103312  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+              105931  involuntary context switches
+       1732717225455  instructions retired
+        402830240736  cycles elapsed
+          1035502912  peak memory footprint
+case=512/16/zk peak_rss_bytes=1459503104 peak_rss_mib=1391.891
+case=512/16/zk status=exit status: 0 result_present=true uptime_after=1:25  up  5:26, 1 user, load averages: 85.18 72.19 93.88
+
+case=1024/16/clear uptime_before=1:25  up  5:26, 1 user, load averages: 85.18 72.19 93.88
+
+running 1 test
+case=1024/16/clear commit_ms=46.420 open_ms=8948.084 commit_plus_open_ms=8994.503 verify_1t_ms=7.941 verify_16t_ms=8.354 commitments_bytes=1024 opening_proof_bytes=65543 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 9.18s
+
+witness_ready
+setup_ready clear_catalog=shipped
+commit_finished
+open_finished
+verify_1t_finished
+        9.18 real         0.81 user         0.11 sys
+           141492224  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                8892  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               17650  involuntary context switches
+          7353534176  instructions retired
+          2596050442  cycles elapsed
+           123683608  peak memory footprint
+case=1024/16/clear peak_rss_bytes=141492224 peak_rss_mib=134.938
+case=1024/16/clear status=exit status: 0 result_present=true uptime_after=1:25  up  5:26, 1 user, load averages: 86.12 72.60 93.90
+
+case=1024/16/zk uptime_before=1:25  up  5:26, 1 user, load averages: 86.12 72.60 93.90
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=1024/16/zk commit_ms=37.962 open_ms=768.887 commit_plus_open_ms=806.849 verify_1t_ms=37.356 verify_16t_ms=18.434 commitments_bytes=1024 opening_proof_bytes=84353 pad_bytes=257 masked_prefix_bytes=11327 masked_values_bytes=210 tail_sigma_bytes=291 completion_bytes=72268 projection_bytes=1930
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 132.99s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 1657750, masked_prefix_ns: 219405833, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 58101375, sigma_attempts: 1, sigma: SigmaTimings { coins_ns: 134844831, cdt_ns: 71895716, exp_ns: 128308951, map_ns: 17666667, quadratic_ns: 3607542, bin_ns: 437375, commit_ns: 3540042, response_ns: 2031250 }, completion: CompletionTimingsNs { commit_ns: 12173000, projection_ns: 21153416, product_sumcheck_ns: 194792, linear_weights_ns: 129326167, fused_sumcheck_ns: 45794792, akita_opening_ns: 228144375 } } }
+verify_1t_finished
+      133.01 real       119.44 user         0.82 sys
+          1413873664  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              100235  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+              135115  involuntary context switches
+       1832172908269  instructions retired
+        416128752057  cycles elapsed
+          1039484224  peak memory footprint
+case=1024/16/zk peak_rss_bytes=1413873664 peak_rss_mib=1348.375
+case=1024/16/zk status=exit status: 0 result_present=true uptime_after=1:27  up  5:29, 1 user, load averages: 77.54 76.47 92.47
+
+case=512/256/clear uptime_before=1:27  up  5:29, 1 user, load averages: 77.54 76.47 92.47
+
+running 1 test
+case=512/256/clear commit_ms=101.682 open_ms=2009.769 commit_plus_open_ms=2111.452 verify_1t_ms=7.098 verify_16t_ms=7.236 commitments_bytes=1024 opening_proof_bytes=66344 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 2.35s
+
+witness_ready
+setup_ready clear_catalog=shipped
+commit_finished
+open_finished
+verify_1t_finished
+        2.35 real         1.40 user         0.09 sys
+           166297600  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               10480  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               35016  involuntary context switches
+         20705057652  instructions retired
+          5131491365  cycles elapsed
+           148210456  peak memory footprint
+case=512/256/clear peak_rss_bytes=166297600 peak_rss_mib=158.594
+case=512/256/clear status=exit status: 0 result_present=true uptime_after=1:27  up  5:29, 1 user, load averages: 77.54 76.47 92.47
+
+case=512/256/zk uptime_before=1:27  up  5:29, 1 user, load averages: 77.54 76.47 92.47
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/256/zk commit_ms=91.937 open_ms=3754.872 commit_plus_open_ms=3846.809 verify_1t_ms=43.291 verify_16t_ms=40.002 commitments_bytes=1024 opening_proof_bytes=84402 pad_bytes=257 masked_prefix_bytes=11326 masked_values_bytes=210 tail_sigma_bytes=291 completion_bytes=72318 projection_bytes=1930
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 114.03s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 1465625, masked_prefix_ns: 1191487083, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 98386958, sigma_attempts: 1, sigma: SigmaTimings { coins_ns: 72322996, cdt_ns: 73135496, exp_ns: 83450548, map_ns: 21673959, quadratic_ns: 4792292, bin_ns: 14791458, commit_ns: 3531667, response_ns: 3804458 }, completion: CompletionTimingsNs { commit_ns: 137217334, projection_ns: 23299000, product_sumcheck_ns: 217958, linear_weights_ns: 296731500, fused_sumcheck_ns: 259173292, akita_opening_ns: 1635630083 } } }
+verify_1t_finished
+      114.05 real       105.20 user         0.73 sys
+          1435893760  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              102786  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   4  voluntary context switches
+               96451  involuntary context switches
+       1622855509046  instructions retired
+        372491972027  cycles elapsed
+          1019888984  peak memory footprint
+case=512/256/zk peak_rss_bytes=1435893760 peak_rss_mib=1369.375
+case=512/256/zk status=exit status: 0 result_present=true uptime_after=1:29  up  5:31, 1 user, load averages: 47.64 66.91 86.75
+
+case=512/1024/clear uptime_before=1:29  up  5:31, 1 user, load averages: 47.64 66.91 86.75
+
+running 1 test
+case=512/1024/clear commit_ms=65.113 open_ms=2351.862 commit_plus_open_ms=2416.975 verify_1t_ms=10.208 verify_16t_ms=7.849 commitments_bytes=1024 opening_proof_bytes=68113 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 3.22s
+
+witness_ready
+setup_ready clear_catalog=shipped
+commit_finished
+open_finished
+verify_1t_finished
+        3.22 real         4.73 user         0.13 sys
+           203489280  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               12792  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               34233  involuntary context switches
+         68204313593  instructions retired
+         16357676937  cycles elapsed
+           185451360  peak memory footprint
+case=512/1024/clear peak_rss_bytes=203489280 peak_rss_mib=194.062
+case=512/1024/clear status=exit status: 0 result_present=true uptime_after=1:29  up  5:31, 1 user, load averages: 47.11 66.48 86.49
+
+case=512/1024/zk uptime_before=1:29  up  5:31, 1 user, load averages: 47.11 66.48 86.49
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/1024/zk commit_ms=232.491 open_ms=15233.758 commit_plus_open_ms=15466.248 verify_1t_ms=45.124 verify_16t_ms=125.872 commitments_bytes=1024 opening_proof_bytes=84650 pad_bytes=257 masked_prefix_bytes=11554 masked_values_bytes=210 tail_sigma_bytes=291 completion_bytes=72338 projection_bytes=1930
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 144.81s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 4033000, masked_prefix_ns: 5745219875, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 884343042, sigma_attempts: 10, sigma: SigmaTimings { coins_ns: 851189679, cdt_ns: 910615113, exp_ns: 794993157, map_ns: 248423667, quadratic_ns: 63841125, bin_ns: 67133625, commit_ns: 40781709, response_ns: 95000375 }, completion: CompletionTimingsNs { commit_ns: 31874875, projection_ns: 21918208, product_sumcheck_ns: 124667, linear_weights_ns: 178100250, fused_sumcheck_ns: 232981583, akita_opening_ns: 8010136125 } } }
+verify_1t_finished
+      144.82 real       121.22 user         0.86 sys
+          1478197248  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              105199  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+               99273  involuntary context switches
+       1814286016303  instructions retired
+        422314006708  cycles elapsed
+          1016972632  peak memory footprint
+case=512/1024/zk peak_rss_bytes=1478197248 peak_rss_mib=1409.719
+case=512/1024/zk status=exit status: 0 result_present=true uptime_after=1:32  up  5:33, 1 user, load averages: 87.49 75.31 86.84
+
+case=1024/1024/clear uptime_before=1:32  up  5:33, 1 user, load averages: 87.49 75.31 86.84
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=1024/1024/clear commit_ms=526.606 open_ms=12397.372 commit_plus_open_ms=12923.979 verify_1t_ms=16.007 verify_16t_ms=13.576 commitments_bytes=1024 opening_proof_bytes=69201 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 121.96s
+
+witness_ready
+setup_ready clear_catalog=planned
+commit_finished
+open_finished
+verify_1t_finished
+      121.98 real       110.66 user         0.80 sys
+          1169014784  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               83599  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               89474  involuntary context switches
+       1599544445536  instructions retired
+        386811330617  cycles elapsed
+          1064256832  peak memory footprint
+case=1024/1024/clear peak_rss_bytes=1169014784 peak_rss_mib=1114.859
+case=1024/1024/clear status=exit status: 0 result_present=true uptime_after=1:34  up  5:35, 1 user, load averages: 91.17 79.46 86.92
+
+case=1024/1024/zk uptime_before=1:34  up  5:35, 1 user, load averages: 91.17 79.46 86.92
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... FAILED
+
+failures:
+
+failures:
+    protocol::pcs::opening_bench::measurement::pcs_opening_benchmark
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 142 filtered out; finished in 32.43s
+
+witness_ready
+
+thread '<unnamed>' (4427270) panicked at crates/aerie-prover/src/protocol/pcs/opening_bench.rs:202:67:
+called `Result::unwrap()` on an `Err` value: Backend(BackendError(InvalidSetup("projection integer lift fails: Q_z upper bound 24357607612651199693 exceeds q (18446744073709551557)")))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'protocol::pcs::opening_bench::measurement::pcs_opening_benchmark' (4427269) panicked at crates/aerie-prover/src/protocol/pcs/opening_bench.rs:348:18:
+called `Result::unwrap()` on an `Err` value: Any { .. }
+       32.45 real        42.36 user         0.14 sys
+           174669824  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               12214  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               19218  involuntary context switches
+        656708969113  instructions retired
+        149960815457  cycles elapsed
+           126567048  peak memory footprint
+case=1024/1024/zk peak_rss_bytes=174669824 peak_rss_mib=166.578
+case=1024/1024/zk status=exit status: 101 result_present=false uptime_after=1:34  up  5:36, 1 user, load averages: 84.42 79.16 86.51
+
+case=512/4096/clear uptime_before=1:34  up  5:36, 1 user, load averages: 84.42 79.16 86.51
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/4096/clear commit_ms=96.904 open_ms=4709.358 commit_plus_open_ms=4806.263 verify_1t_ms=15.752 verify_16t_ms=24.048 commitments_bytes=1024 opening_proof_bytes=69186 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 154.86s
+
+witness_ready
+setup_ready clear_catalog=planned
+commit_finished
+open_finished
+verify_1t_finished
+      154.89 real       148.94 user         0.99 sys
+          1248264192  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              115060  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              107055  involuntary context switches
+       2223691495458  instructions retired
+        523586557656  cycles elapsed
+           994641192  peak memory footprint
+case=512/4096/clear peak_rss_bytes=1248264192 peak_rss_mib=1190.438
+case=512/4096/clear status=exit status: 0 result_present=true uptime_after=1:37  up  5:38, 1 user, load averages: 88.33 81.62 86.18
+
+case=512/4096/zk uptime_before=1:37  up  5:38, 1 user, load averages: 88.33 81.62 86.18
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/4096/zk commit_ms=56.770 open_ms=2201.271 commit_plus_open_ms=2258.041 verify_1t_ms=39.910 verify_16t_ms=28.113 commitments_bytes=1024 opening_proof_bytes=87579 pad_bytes=257 masked_prefix_bytes=14501 masked_values_bytes=226 tail_sigma_bytes=291 completion_bytes=72304 projection_bytes=1930
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 132.51s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 2441875, masked_prefix_ns: 777515042, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 90718542, sigma_attempts: 1, sigma: SigmaTimings { coins_ns: 102226581, cdt_ns: 94208225, exp_ns: 72241908, map_ns: 24724208, quadratic_ns: 14992208, bin_ns: 469000, commit_ns: 3965541, response_ns: 14849875 }, completion: CompletionTimingsNs { commit_ns: 36213083, projection_ns: 22518084, product_sumcheck_ns: 96167, linear_weights_ns: 197545958, fused_sumcheck_ns: 149023166, akita_opening_ns: 848430125 } } }
+verify_1t_finished
+      132.53 real       136.52 user         0.72 sys
+          1560739840  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              112172  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+              127930  involuntary context switches
+       2153319427832  instructions retired
+        485670907484  cycles elapsed
+          1087767920  peak memory footprint
+case=512/4096/zk peak_rss_bytes=1560739840 peak_rss_mib=1488.438
+case=512/4096/zk status=exit status: 0 result_present=true uptime_after=1:39  up  5:40, 1 user, load averages: 46.18 68.64 80.40
+
+case=512/32768/clear uptime_before=1:39  up  5:40, 1 user, load averages: 46.18 68.64 80.40
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/32768/clear commit_ms=87.943 open_ms=449.955 commit_plus_open_ms=537.898 verify_1t_ms=7.130 verify_16t_ms=7.737 commitments_bytes=1024 opening_proof_bytes=70338 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 166.51s
+
+witness_ready
+setup_ready clear_catalog=planned
+commit_finished
+open_finished
+verify_1t_finished
+      166.53 real       271.20 user         1.17 sys
+          2271330304  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              157533  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              123620  involuntary context switches
+       4323233159862  instructions retired
+        983909009674  cycles elapsed
+          1717389256  peak memory footprint
+case=512/32768/clear peak_rss_bytes=2271330304 peak_rss_mib=2166.109
+case=512/32768/clear status=exit status: 0 result_present=true uptime_after=1:42  up  5:43, 1 user, load averages: 37.35 54.19 72.31
+
+case=512/32768/zk uptime_before=1:42  up  5:43, 1 user, load averages: 37.35 54.19 72.31
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/32768/zk commit_ms=921.030 open_ms=24414.287 commit_plus_open_ms=25335.318 verify_1t_ms=48.207 verify_16t_ms=58.810 commitments_bytes=1024 opening_proof_bytes=91444 pad_bytes=257 masked_prefix_bytes=17674 masked_values_bytes=242 tail_sigma_bytes=291 completion_bytes=72980 projection_bytes=2570
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 185.94s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 3964000, masked_prefix_ns: 9173921541, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 302651000, sigma_attempts: 1, sigma: SigmaTimings { coins_ns: 199161415, cdt_ns: 135742008, exp_ns: 96258300, map_ns: 31925666, quadratic_ns: 6379667, bin_ns: 529708, commit_ns: 3412083, response_ns: 143584709 }, completion: CompletionTimingsNs { commit_ns: 252670084, projection_ns: 45748208, product_sumcheck_ns: 145125, linear_weights_ns: 1276210833, fused_sumcheck_ns: 1502499625, akita_opening_ns: 11710289833 } } }
+verify_1t_finished
+      185.97 real       254.22 user         1.43 sys
+          2035105792  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              139839  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   2  voluntary context switches
+              168074  involuntary context switches
+       3906238487204  instructions retired
+        897872233442  cycles elapsed
+          1247610608  peak memory footprint
+case=512/32768/zk peak_rss_bytes=2035105792 peak_rss_mib=1940.828
+case=512/32768/zk status=exit status: 0 result_present=true uptime_after=1:45  up  5:46, 1 user, load averages: 102.88 72.33 76.19
+
+case=512/65536/clear uptime_before=1:45  up  5:46, 1 user, load averages: 102.88 72.33 76.19
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/65536/clear commit_ms=269.289 open_ms=1063.118 commit_plus_open_ms=1332.408 verify_1t_ms=7.161 verify_16t_ms=7.083 commitments_bytes=1024 opening_proof_bytes=71580 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 547.59s
+
+witness_ready
+setup_ready clear_catalog=planned
+commit_finished
+open_finished
+verify_1t_finished
+      547.64 real       695.14 user         2.92 sys
+          2717696000  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              503395  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              267631  involuntary context switches
+      10635459688079  instructions retired
+       2469147897625  cycles elapsed
+          2195327448  peak memory footprint
+case=512/65536/clear peak_rss_bytes=2717696000 peak_rss_mib=2591.797
+case=512/65536/clear status=exit status: 0 result_present=true uptime_after=1:54  up  5:55, 1 user, load averages: 133.26 120.58 99.94
+
+case=512/65536/zk uptime_before=1:54  up  5:55, 1 user, load averages: 133.26 120.58 99.94
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=512/65536/zk commit_ms=171.444 open_ms=1031.326 commit_plus_open_ms=1202.769 verify_1t_ms=40.286 verify_16t_ms=29.035 commitments_bytes=1024 opening_proof_bytes=93487 pad_bytes=257 masked_prefix_bytes=20389 masked_values_bytes=258 tail_sigma_bytes=291 completion_bytes=72292 projection_bytes=1930
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 360.59s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 2301708, masked_prefix_ns: 511072417, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 185544250, sigma_attempts: 4, sigma: SigmaTimings { coins_ns: 321625325, cdt_ns: 204998930, exp_ns: 252257626, map_ns: 66004208, quadratic_ns: 25946125, bin_ns: 1698791, commit_ns: 11968959, response_ns: 15577125 }, completion: CompletionTimingsNs { commit_ns: 10232291, projection_ns: 19659792, product_sumcheck_ns: 113584, linear_weights_ns: 72092667, fused_sumcheck_ns: 35317333, akita_opening_ns: 144511416 } } }
+verify_1t_finished
+      360.62 real       542.04 user         2.52 sys
+          2891825152  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              401957  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              327679  involuntary context switches
+       8600323603137  instructions retired
+       1943644887262  cycles elapsed
+          1549192312  peak memory footprint
+case=512/65536/zk peak_rss_bytes=2891825152 peak_rss_mib=2757.859
+case=512/65536/zk status=exit status: 0 result_present=true uptime_after=2:00  up  6:01, 1 user, load averages: 138.50 119.16 104.40
+
+case=1024/65536/clear uptime_before=2:00  up  6:01, 1 user, load averages: 138.50 119.16 104.40
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=1024/65536/clear commit_ms=445.726 open_ms=4157.974 commit_plus_open_ms=4603.701 verify_1t_ms=16.438 verify_16t_ms=40.431 commitments_bytes=1024 opening_proof_bytes=72126 pad_bytes=0 masked_prefix_bytes=0 masked_values_bytes=0 tail_sigma_bytes=0 completion_bytes=0 projection_bytes=0
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 370.61s
+
+witness_ready
+setup_ready clear_catalog=planned
+commit_finished
+open_finished
+verify_1t_finished
+      370.67 real      1270.85 user         4.71 sys
+          4746166272  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              317037  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   2  voluntary context switches
+              662101  involuntary context switches
+      18333236717518  instructions retired
+       4594391191544  cycles elapsed
+          2670038496  peak memory footprint
+case=1024/65536/clear peak_rss_bytes=4746166272 peak_rss_mib=4526.297
+case=1024/65536/clear status=exit status: 0 result_present=true uptime_after=2:06  up  6:08, 1 user, load averages: 59.02 93.08 99.36
+
+case=1024/65536/zk uptime_before=2:06  up  6:08, 1 user, load averages: 59.02 93.08 99.36
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=1024/65536/zk commit_ms=1118.550 open_ms=23750.837 commit_plus_open_ms=24869.388 verify_1t_ms=47.550 verify_16t_ms=34.992 commitments_bytes=1024 opening_proof_bytes=91561 pad_bytes=257 masked_prefix_bytes=17787 masked_values_bytes=242 tail_sigma_bytes=291 completion_bytes=72984 projection_bytes=2570
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 308.84s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 6916292, masked_prefix_ns: 9011519834, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 300466250, sigma_attempts: 2, sigma: SigmaTimings { coins_ns: 272094583, cdt_ns: 215866339, exp_ns: 157887791, map_ns: 78443167, quadratic_ns: 12117750, bin_ns: 12014166, commit_ns: 6597125, response_ns: 59664917 }, completion: CompletionTimingsNs { commit_ns: 94142667, projection_ns: 29266375, product_sumcheck_ns: 135875, linear_weights_ns: 571988209, fused_sumcheck_ns: 1314790584, akita_opening_ns: 12158969666 } } }
+verify_1t_finished
+      308.89 real      1220.51 user         3.32 sys
+          4514430976  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              292904  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   4  voluntary context switches
+              437031  involuntary context switches
+      17521115478048  instructions retired
+       4397682429140  cycles elapsed
+          2437187744  peak memory footprint
+case=1024/65536/zk peak_rss_bytes=4514430976 peak_rss_mib=4305.297
+case=1024/65536/zk status=exit status: 0 result_present=true uptime_after=2:12  up  6:13, 1 user, load averages: 52.66 74.24 89.94
+
+case=1024/1024/zk uptime_before=2:23  up  6:24, 1 user, load averages: 45.87 58.78 76.56
+
+running 1 test
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark has been running for over 60 seconds
+case=1024/1024/zk commit_ms=32.867 open_ms=913.793 commit_plus_open_ms=946.660 verify_1t_ms=47.357 verify_16t_ms=23.107 commitments_bytes=1024 opening_proof_bytes=87486 pad_bytes=257 masked_prefix_bytes=14384 masked_values_bytes=226 tail_sigma_bytes=291 completion_bytes=72328 projection_bytes=1930
+test protocol::pcs::opening_bench::measurement::pcs_opening_benchmark ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 94.31s
+
+witness_ready
+setup_ready
+commit_finished
+open_finished StandaloneZkOpeningTimingsNs { pad_commit_ns: 2770917, masked_prefix_ns: 256671041, akita_zk: AkitaZkProveTimingsNs { sigma_ns: 76301125, sigma_attempts: 1, sigma: SigmaTimings { coins_ns: 125878204, cdt_ns: 130888587, exp_ns: 167875791, map_ns: 18519000, quadratic_ns: 4399583, bin_ns: 393708, commit_ns: 3792958, response_ns: 2979458 }, completion: CompletionTimingsNs { commit_ns: 14144709, projection_ns: 22096875, product_sumcheck_ns: 576334, linear_weights_ns: 174992416, fused_sumcheck_ns: 63790542, akita_opening_ns: 244270084 } } }
+verify_1t_finished
+       94.33 real       109.58 user         0.95 sys
+          1463549952  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              105631  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   3  voluntary context switches
+              134315  involuntary context switches
+       1837665323010  instructions retired
+        416088949494  cycles elapsed
+          1079838064  peak memory footprint
+case=1024/1024/zk peak_rss_bytes=1463549952 peak_rss_mib=1395.750
+case=1024/1024/zk status=exit status: 0 result_present=true uptime_after=2:25  up  6:26, 1 user, load averages: 20.52 46.61 69.96

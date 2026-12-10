@@ -7,11 +7,14 @@ use akita_pcs::CommitmentHandle;
 
 mod commit;
 mod group;
+mod grouped;
 mod opening;
 #[cfg(test)]
 mod opening_bench;
 mod prover;
 mod setup;
+#[doc(hidden)]
+pub mod zk;
 
 use aerie_falcon::protocol::pcs::serialized_commitment;
 use aerie_falcon::protocol::pcs::verifier_group_profiles_of;

@@ -29,7 +29,7 @@ check_graph() {
   while read -r crate rest; do
     case "$crate" in
       aerie-prover|aerie-falcon-witness|aerie-bench|aerie-invariants|aerie-profiling|\
-      akita-pcs|akita-prover|akita-cpu-backend|akita-setup|akita-planner|\
+      akita-pcs|akita-prover|akita-cpu-backend|akita-setup|akita-planner|akita-zk|akita-zk-prover|\
       fn-dsa|fn-dsa-*|sysinfo|criterion|dhat)
         echo "error: forbidden crate in $package $mode normal/build graph: $crate" >&2
         return 1

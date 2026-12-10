@@ -51,6 +51,7 @@ dependencies = [
  "aerie-keccak",
  "aerie-pcs-config",
  "aerie-simd",
+ "akita-challenges",
  "akita-config",
  "akita-error",
  "akita-params",
@@ -59,8 +60,11 @@ dependencies = [
  "akita-transcript",
  "akita-types",
  "akita-verifier",
+ "akita-zk-common",
+ "akita-zk-verifier",
  "jolt-field",
  "jolt-transcript",
+ "jolt-zk",
  "rayon",
  "sha3 0.10.9",
  "spongefish",
@@ -164,15 +168,24 @@ dependencies = [
  "akita-error",
  "akita-params",
  "akita-pcs",
+ "akita-planner",
+ "akita-prover",
  "akita-serialization",
  "akita-sumcheck",
  "akita-transcript",
  "akita-types",
  "akita-verifier",
+ "akita-zk-common",
+ "akita-zk-prover",
+ "akita-zk-verifier",
  "jolt-field",
  "jolt-poly",
  "jolt-transcript",
+ "jolt-zk",
+ "postcard",
+ "rand_core",
  "rayon",
+ "serde",
  "shake",
  "spongefish",
  "tracing",
@@ -201,7 +214,7 @@ dependencies = [
 [[package]]
 name = "akita-algebra"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-error",
  "akita-serialization",
@@ -216,7 +229,7 @@ dependencies = [
 [[package]]
 name = "akita-challenges"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-error",
  "akita-transcript",
@@ -229,7 +242,7 @@ dependencies = [
 [[package]]
 name = "akita-config"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-challenges",
  "akita-error",
@@ -242,9 +255,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "akita-constant-time"
+version = "0.1.0"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
+dependencies = [
+ "libc",
+ "rayon",
+ "tracing",
+]
+
+[[package]]
 name = "akita-cpu-backend"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -268,7 +291,7 @@ dependencies = [
 [[package]]
 name = "akita-error"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "jolt-zk",
  "thiserror",
@@ -277,7 +300,7 @@ dependencies = [
 [[package]]
 name = "akita-params"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -295,7 +318,7 @@ dependencies = [
 [[package]]
 name = "akita-pcs"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -317,7 +340,7 @@ dependencies = [
 [[package]]
 name = "akita-planner"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-challenges",
  "akita-config",
@@ -331,10 +354,11 @@ dependencies = [
 [[package]]
 name = "akita-projection"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-error",
  "jolt-field",
+ "rayon",
  "serde",
  "shake",
 ]
@@ -342,7 +366,7 @@ dependencies = [
 [[package]]
 name = "akita-prover"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -364,7 +388,7 @@ dependencies = [
 [[package]]
 name = "akita-schedules"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-challenges",
  "akita-error",
@@ -378,7 +402,7 @@ dependencies = [
 [[package]]
 name = "akita-serialization"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "jolt-field",
  "jolt-poly",
@@ -388,7 +412,7 @@ dependencies = [
 [[package]]
 name = "akita-setup"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-config",
  "akita-cpu-backend",
@@ -403,7 +427,7 @@ dependencies = [
 [[package]]
 name = "akita-sis-estimator"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-params",
  "libm",
@@ -417,7 +441,7 @@ dependencies = [
 [[package]]
 name = "akita-sumcheck"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-algebra",
  "akita-error",
@@ -430,7 +454,7 @@ dependencies = [
 [[package]]
 name = "akita-transcript"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-error",
  "jolt-field",
@@ -443,7 +467,7 @@ dependencies = [
 [[package]]
 name = "akita-types"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -465,7 +489,7 @@ dependencies = [
 [[package]]
 name = "akita-verifier"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=527969e5723c862c5de1a7597add92cc9e21a2b3#527969e5723c862c5de1a7597add92cc9e21a2b3"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -483,6 +507,78 @@ dependencies = [
  "jolt-zk",
  "rayon",
  "tracing",
+]
+
+[[package]]
+name = "akita-zk-common"
+version = "0.1.0"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
+dependencies = [
+ "akita-algebra",
+ "akita-challenges",
+ "akita-config",
+ "akita-error",
+ "akita-params",
+ "akita-projection",
+ "akita-serialization",
+ "akita-types",
+ "jolt-field",
+ "jolt-transcript",
+ "jolt-zk",
+ "rayon",
+ "serde",
+ "spongefish",
+]
+
+[[package]]
+name = "akita-zk-prover"
+version = "0.1.0"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
+dependencies = [
+ "akita-algebra",
+ "akita-challenges",
+ "akita-config",
+ "akita-constant-time",
+ "akita-error",
+ "akita-params",
+ "akita-projection",
+ "akita-prover",
+ "akita-serialization",
+ "akita-transcript",
+ "akita-types",
+ "akita-zk-common",
+ "jolt-field",
+ "jolt-transcript",
+ "jolt-zk",
+ "rand_chacha",
+ "rand_core",
+ "rayon",
+ "spongefish",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
+name = "akita-zk-verifier"
+version = "0.1.0"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91e0834677c27c3fad2ba40c0e4bd63eeec037e#f91e0834677c27c3fad2ba40c0e4bd63eeec037e"
+dependencies = [
+ "akita-algebra",
+ "akita-challenges",
+ "akita-config",
+ "akita-error",
+ "akita-params",
+ "akita-projection",
+ "akita-serialization",
+ "akita-transcript",
+ "akita-types",
+ "akita-verifier",
+ "akita-zk-common",
+ "jolt-field",
+ "jolt-transcript",
+ "jolt-zk",
+ "rayon",
+ "spongefish",
 ]
 
 [[package]]
@@ -780,6 +876,17 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "wasi",
+]
+
+[[package]]
+name = "getrandom"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
@@ -879,7 +986,7 @@ version = "0.1.0"
 source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
 dependencies = [
  "blake2",
- "getrandom",
+ "getrandom 0.4.4",
  "jolt-field",
  "rand_core",
  "sha3 0.12.0",
@@ -1128,6 +1235,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ppv-lite86"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
+dependencies = [
+ "zerocopy",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.106"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1152,10 +1268,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
+name = "rand_chacha"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88"
+dependencies = [
+ "ppv-lite86",
+ "rand_core",
+]
+
+[[package]]
 name = "rand_core"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
+dependencies = [
+ "getrandom 0.2.17",
+]
 
 [[package]]
 name = "rayon"
@@ -1360,7 +1489,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "62560b5029264a655fc461a0ecadc4d24862799190897d3225b3272b7a3f13b7"
 dependencies = [
  "digest 0.11.3",
- "getrandom",
+ "getrandom 0.4.4",
  "zeroize",
 ]
 
@@ -1530,6 +1659,12 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "wasi"
+version = "0.11.1+wasi-snapshot-preview1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
 name = "wasm-bindgen"
@@ -1714,6 +1849,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37"
 dependencies = [
  "windows-link",
+]
+
+[[package]]
+name = "zerocopy"
+version = "0.8.66"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
+dependencies = [
+ "zerocopy-derive",
+]
+
+[[package]]
+name = "zerocopy-derive"
+version = "0.8.66"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.118",
 ]
 
 [[package]]

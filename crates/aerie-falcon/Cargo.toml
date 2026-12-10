@@ -17,12 +17,14 @@ parallel = [
   "dep:rayon",
   "aerie-falcon-native/parallel",
   "akita-verifier/parallel",
+  "akita-zk-verifier/parallel",
   "jolt-field/parallel",
 ]
 
 [dependencies]
 aerie-keccak = { workspace = true }
 aerie-simd = { workspace = true }
+akita-challenges = { workspace = true }
 akita-config = { workspace = true }
 akita-error = { workspace = true }
 jolt-field = { workspace = true }
@@ -32,6 +34,9 @@ akita-sumcheck = { workspace = true }
 akita-transcript = { workspace = true }
 akita-types = { workspace = true }
 akita-verifier = { workspace = true }
+akita-zk-common = { workspace = true }
+akita-zk-verifier = { workspace = true }
+jolt-zk = { workspace = true }
 aerie-falcon-native = { workspace = true }
 aerie-pcs-config = { workspace = true }
 rayon = { workspace = true, optional = true }

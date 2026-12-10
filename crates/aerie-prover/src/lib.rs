@@ -17,6 +17,7 @@ pub use aerie_falcon::{
 pub use aerie_falcon_witness::AggregationWitness;
 #[cfg(feature = "internals")]
 pub use aerie_falcon_witness::PreprocessingMetrics;
+pub use protocol::pcs::zk::{FalconZkCommitted, FalconZkProver};
 pub use protocol::pcs::FalconAggregateSetup;
 #[cfg(feature = "internals")]
 pub use protocol::pcs::PcsStageMetrics;
