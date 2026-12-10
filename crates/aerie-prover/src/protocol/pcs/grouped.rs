@@ -5,15 +5,20 @@ use std::sync::Arc;
 use aerie_falcon::protocol::manifest::{
     CommitmentManifest, GroupDescriptor, GroupRole, GROUP_COUNT,
 };
-use aerie_falcon::protocol::pcs::zk::{group_layouts, FalconZkCommitments, CHUNKING};
-use akita_config::{policy_of, CommitmentConfig, SetupRequirements, TrustedScheduleCatalog};
+#[cfg(test)]
+use aerie_falcon::protocol::pcs::zk::CHUNKING;
+use aerie_falcon::protocol::pcs::zk::{group_layouts, FalconZkCommitments};
+#[cfg(test)]
+use akita_config::policy_of;
+use akita_config::{CommitmentConfig, SetupRequirements, TrustedScheduleCatalog};
 use akita_error::AkitaError;
+#[cfg(test)]
 use akita_params::sis::CommittedSourceContract;
+#[cfg(test)]
 use akita_params::zk::ZkOpeningSchedule;
-use akita_params::{
-    CommittedGroupBatchProfile, FoldSchedule, GroupCommitPhaseParams, PrecommittedGroupProfiles,
-    ScheduleLookupKey,
-};
+#[cfg(test)]
+use akita_params::{CommittedGroupBatchProfile, FoldSchedule, GroupCommitPhaseParams};
+use akita_params::{PrecommittedGroupProfiles, ScheduleLookupKey};
 use akita_pcs::{new_prover_setup, AkitaProverSetup, CommitOutput, CpuBackend, GroupContext};
 
 use crate::protocol::source_tables::SourceTables;
@@ -30,6 +35,7 @@ pub(super) trait FalconSource:
 }
 impl<C: CommitmentConfig<Field = BaseField, ExtField = OpeningField>> FalconSource for C {}
 
+#[cfg(test)]
 pub(super) fn plan<C: CommitmentConfig>(
     key: &ScheduleLookupKey,
     precommitted: &[CommittedSourceContract],
@@ -47,10 +53,12 @@ pub(super) fn plan<C: CommitmentConfig>(
     .schedule)
 }
 
+#[cfg(test)]
 pub(super) fn own_profile(schedule: &FoldSchedule) -> GroupCommitPhaseParams {
     schedule.root.params.own_group().profile
 }
 
+#[cfg(test)]
 pub(super) fn catalog<C: CommitmentConfig>(
     precommitted: Vec<GroupCommitPhaseParams>,
     schedule: FoldSchedule,
@@ -74,6 +82,7 @@ pub(super) struct GroupedProver<C14: FalconSource, C4: FalconSource> {
 }
 
 impl<C14: FalconSource, C4: FalconSource> GroupedProver<C14, C4> {
+    #[cfg(test)]
     pub fn plan(
         manifest: &CommitmentManifest,
         producer_zk: Option<ZkOpeningSchedule>,

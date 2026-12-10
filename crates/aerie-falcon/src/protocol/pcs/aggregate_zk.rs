@@ -5,9 +5,14 @@ use std::sync::Arc;
 
 use aerie_falcon_native::preprocess::PrehashedHashToPointBatch;
 use aerie_falcon_statement::AggregationStatement;
-use akita_params::{BasisMode, PolynomialGroupLayout};
+use akita_config::{SetupRequirements, TrustedScheduleCatalog};
+use akita_error::AkitaError;
+use akita_params::zk::AkitaZkConfig;
+use akita_params::{
+    BasisMode, PolynomialGroupLayout, PrecommittedGroupProfiles, ScheduleLookupKey,
+};
 use akita_transcript::{new_verifier_channel, public_extensions, ProtocolSiteId, VerifierChannel};
-use akita_types::CommittedGroup;
+use akita_types::{AkitaVerifierSetup, CommittedGroup, Stage2OracleWeights};
 use akita_zk_common::{
     AkitaCompletionCommitment, AkitaCompletionProof, AkitaZkPadCommitment, AkitaZkProof,
     AkitaZkResidualCommitment, AkitaZkSetup, Q64Ext2Profile,
@@ -19,7 +24,11 @@ use jolt_transcript::Transcript as _;
 use jolt_zk::masking::{ResidualRelation, ResidualRows as _};
 
 use super::serialized_commitment;
-use super::zk::{group_layouts, AkitaZkContext, FalconZkCompletionVerifier, MainSource};
+use super::setup::derive_seed_only_setup;
+use super::zk::{
+    aggregate_opening_config, catalogs, completion_verifier, group_layouts, AkitaZkContext,
+    BudgetSource, FalconZkCompletionVerifier, MainSource,
+};
 use crate::protocol::manifest::CommitmentManifest;
 use crate::protocol::projection::balanced::{
     BalancedCores, BalancedOutputs, BalancedProfile, MASK_VARS, NONCE_BYTES,
@@ -30,7 +39,7 @@ use crate::protocol::public_records_binding::{hashed_keys, public_records_bindin
 use crate::protocol::wire::{SaltFrame, SaltMode, SaltView};
 use crate::protocol::zero_extension::physical_point;
 use crate::protocol::zk_stages::{self, Continuation, ZkTranscript, MASK_LIMBS};
-use crate::protocol::AggregationParams;
+use crate::protocol::{AggregationParams, FalconDegree};
 use crate::substrate::{BaseField as F, OpeningField as E};
 use crate::{AggregationError, MalformedProof, StatementMismatch, UnsupportedBatch};
 
@@ -64,6 +73,26 @@ pub struct FalconAggregateZkVerifier<P: AggregationParams> {
 }
 
 impl<P: AggregationParams> FalconAggregateZkVerifier<P> {
+    /// Derive verifier material for this live batch from the embedded catalogs.
+    pub fn from_catalogs(records: usize) -> Result<Self, AggregationError> {
+        let degree = P::DEGREE_ID;
+        let manifest = CommitmentManifest::for_batch_of(degree, records)?;
+        let layouts = layouts(&manifest);
+        let cfg = aggregate_opening_config(degree, manifest.padded_records())?;
+        let schedules = SourceSchedules::from_catalogs(layouts)?;
+        let setup = derive_seed_only_setup(&schedules.requirements(layouts[0].num_vars())?)?;
+        let context = Arc::new(aggregate_context(
+            degree,
+            &manifest,
+            layouts,
+            cfg,
+            schedules.batch,
+            setup,
+        )?);
+        let completion = completion_verifier(context.completion_dimensions()?)?;
+        Self::new(context, completion, records)
+    }
+
     #[doc(hidden)]
     pub fn new(
         context: Arc<AggregateContext>,
@@ -80,6 +109,116 @@ impl<P: AggregationParams> FalconAggregateZkVerifier<P> {
             phantom: PhantomData,
         })
     }
+}
+
+#[doc(hidden)]
+pub struct SourceSchedules {
+    pub s1: TrustedScheduleCatalog<MainSource>,
+    pub slack: TrustedScheduleCatalog<MainSource>,
+    pub s2: TrustedScheduleCatalog<BudgetSource>,
+    pub budget: TrustedScheduleCatalog<BudgetSource>,
+    pub batch: TrustedScheduleCatalog<MainSource>,
+}
+
+impl SourceSchedules {
+    pub fn from_catalogs(layouts: [PolynomialGroupLayout; 5]) -> Result<Self, AkitaError> {
+        let [s1, slack, s2, budget, mask] = layouts.map(ScheduleLookupKey::single);
+        let wide = catalogs::width14()?;
+        let narrow = catalogs::width4()?;
+        let key = ScheduleLookupKey {
+            precommitteds: vec![
+                wide.resolve_key(&s1)?.profiles().final_group,
+                wide.resolve_key(&slack)?.profiles().final_group,
+                narrow.resolve_key(&s2)?.profiles().final_group,
+                narrow.resolve_key(&budget)?.profiles().final_group,
+            ],
+            ..mask
+        };
+        Ok(Self {
+            s1: catalogs::selected_row(wide, &s1)?,
+            slack: catalogs::selected_row(wide, &slack)?,
+            s2: catalogs::selected_row(narrow, &s2)?,
+            budget: catalogs::selected_row(narrow, &budget)?,
+            batch: catalogs::selected_row(catalogs::aggregate()?, &key)?,
+        })
+    }
+
+    pub fn precommitted(
+        &self,
+        [s1, slack, s2, budget, mask]: [PolynomialGroupLayout; 5],
+    ) -> Result<PrecommittedGroupProfiles, AkitaError> {
+        let profiles = vec![
+            self.s1
+                .resolve_key(&ScheduleLookupKey::single(s1))?
+                .profiles()
+                .final_group,
+            self.slack
+                .resolve_key(&ScheduleLookupKey::single(slack))?
+                .profiles()
+                .final_group,
+            self.s2
+                .resolve_key(&ScheduleLookupKey::single(s2))?
+                .profiles()
+                .final_group,
+            self.budget
+                .resolve_key(&ScheduleLookupKey::single(budget))?
+                .profiles()
+                .final_group,
+        ];
+        self.batch.resolve_key(&ScheduleLookupKey {
+            precommitteds: profiles.clone(),
+            ..ScheduleLookupKey::single(mask)
+        })?;
+        PrecommittedGroupProfiles::from_profiles(profiles)
+    }
+
+    pub fn requirements(&self, max_vars: usize) -> Result<SetupRequirements<F>, AkitaError> {
+        let max_polys = 9 + MASK_LIMBS;
+        SetupRequirements::from_catalog(&self.batch, max_vars, max_polys)?
+            .union(SetupRequirements::from_catalog(
+                &self.s1, max_vars, max_polys,
+            )?)?
+            .union(SetupRequirements::from_catalog(
+                &self.slack,
+                max_vars,
+                max_polys,
+            )?)?
+            .union(SetupRequirements::from_catalog(
+                &self.s2, max_vars, max_polys,
+            )?)?
+            .union(SetupRequirements::from_catalog(
+                &self.budget,
+                max_vars,
+                max_polys,
+            )?)
+    }
+}
+
+#[doc(hidden)]
+pub fn aggregate_context(
+    degree: FalconDegree,
+    manifest: &CommitmentManifest,
+    layouts: [PolynomialGroupLayout; 5],
+    cfg: AkitaZkConfig,
+    batch: TrustedScheduleCatalog<MainSource>,
+    verifier: AkitaVerifierSetup<F>,
+) -> Result<AggregateContext, AggregationError> {
+    let (messages, operands) = zk_stages::continuation_layout(degree, manifest.padded_records());
+    let mask_terminal = messages - MASK_LIMBS;
+    let stage3_terminal = mask_terminal - MASK_VARS * 2 - 9;
+    let openings: Vec<_> = (stage3_terminal..stage3_terminal + 9)
+        .chain(mask_terminal..messages)
+        .collect();
+    AggregateContext::new_with_layouts(
+        layouts,
+        cfg,
+        batch,
+        verifier,
+        b"aerie/falcon/zk/v1/grouped-pcs".to_vec(),
+        messages,
+        &operands,
+        &openings,
+    )
 }
 
 #[doc(hidden)]
@@ -193,6 +332,33 @@ pub fn verify_aggregate_zk<P: AggregationParams>(
     statement: &AggregationStatement<P>,
     proof: &FalconAggregateZkProof,
 ) -> Result<(), AggregationError> {
+    verify_aggregate_zk_impl::<P, false>(setup, statement, proof).map(|_| ())
+}
+
+/// Wall time in each part of aggregate verification, in nanoseconds.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct AggregateZkVerifyMetrics {
+    pub aerie: u128,
+    pub masked_prefix: u128,
+    pub residual_and_completion: u128,
+}
+
+#[doc(hidden)]
+pub fn verify_aggregate_zk_measured<P: AggregationParams>(
+    setup: &FalconAggregateZkVerifier<P>,
+    statement: &AggregationStatement<P>,
+    proof: &FalconAggregateZkProof,
+) -> Result<AggregateZkVerifyMetrics, AggregationError> {
+    verify_aggregate_zk_impl::<P, true>(setup, statement, proof)
+}
+
+fn verify_aggregate_zk_impl<P: AggregationParams, const MEASURE: bool>(
+    setup: &FalconAggregateZkVerifier<P>,
+    statement: &AggregationStatement<P>,
+    proof: &FalconAggregateZkProof,
+) -> Result<AggregateZkVerifyMetrics, AggregationError> {
+    let start = MEASURE.then(std::time::Instant::now);
     let records = statement.len();
     if records != setup.records {
         return Err(UnsupportedBatch::SetupSize {
@@ -262,8 +428,10 @@ pub fn verify_aggregate_zk<P: AggregationParams>(
         &setup.context.pad_layout,
         &proof.masked_aerie,
     )?;
+    let aerie = start.map_or(0, |start| start.elapsed().as_nanos());
+    let start = MEASURE.then(std::time::Instant::now);
     let mut verifier = new_verifier_channel(&domain, &proof.masked_prefix);
-    let (relation, residual) = replay_opening(
+    let (relation, residual) = lower_opening(
         &setup.context,
         &setup.tail,
         &manifest,
@@ -273,7 +441,10 @@ pub fn verify_aggregate_zk<P: AggregationParams>(
         continuation,
         proof.masked_aerie.len(),
         &mut verifier,
+        &[],
     )?;
+    let masked_prefix = start.map_or(0, |start| start.elapsed().as_nanos());
+    let start = MEASURE.then(std::time::Instant::now);
     AkitaZkVerifierBackend::<Q64Ext2Profile, _>::verify_residual_inner(
         &setup.tail,
         &relation,
@@ -286,7 +457,12 @@ pub fn verify_aggregate_zk<P: AggregationParams>(
     .map_err(AggregationError::backend)?;
     verifier
         .check_eof()
-        .map_err(|_| MalformedProof::TrailingBytes.into())
+        .map_err(|_| MalformedProof::TrailingBytes)?;
+    Ok(AggregateZkVerifyMetrics {
+        aerie,
+        masked_prefix,
+        residual_and_completion: start.map_or(0, |start| start.elapsed().as_nanos()),
+    })
 }
 
 #[doc(hidden)]
@@ -300,7 +476,7 @@ pub fn pad_bytes(pads: &AkitaZkPadCommitment<F>) -> Vec<u8> {
 
 #[doc(hidden)]
 #[allow(clippy::too_many_arguments)]
-pub fn replay_opening<Pcs>(
+pub fn lower_opening<Pcs>(
     context: &AggregateContext,
     tail: &AkitaZkSetup<Q64Ext2Profile, Pcs>,
     manifest: &CommitmentManifest,
@@ -310,6 +486,7 @@ pub fn replay_opening<Pcs>(
     mut continuation: Continuation,
     message_count: usize,
     transcript: &mut VerifierChannel<'_>,
+    proved_stage2: &[Stage2OracleWeights<E>],
 ) -> Result<(ResidualRelation<E>, AkitaZkResidualCommitment<F, E>), AggregationError> {
     let layout = &context.pad_layout;
     let mut pads =
@@ -329,13 +506,15 @@ pub fn replay_opening<Pcs>(
     let anchor = tail
         .anchor_setup()
         .ok_or_else(|| AggregationError::internal("missing aggregate residual anchor"))?;
-    let prefix = context.verifier.verify_masked_prefix(
+    // Only the local prover supplies weights. An empty slice checks Stage 2 from setup.
+    let prefix = context.verifier.lower_proved_masked_prefix(
         transcript,
         &mut pads,
         statement,
         continuation.opening_claims,
         anchor.u_a_compression(),
         BasisMode::Lagrange,
+        proved_stage2,
     )?;
     let slots = pads
         .take(auxiliary.len())

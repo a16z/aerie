@@ -41,7 +41,6 @@ akita-sumcheck = { workspace = true }
 akita-transcript = { workspace = true }
 akita-types = { workspace = true }
 akita-verifier = { workspace = true }
-akita-planner = { workspace = true }
 akita-prover = { workspace = true }
 jolt-zk = { workspace = true }
 akita-zk-common = { workspace = true }
@@ -59,6 +58,7 @@ postcard = { version = "1", default-features = false, features = ["alloc"], opti
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
+akita-planner = { workspace = true }
 aerie-falcon = { workspace = true, features = ["internals"] }
 # Test builds honor AERIE_SIMD_BACKEND so CI can pin each kernel variant.
 aerie-simd = { workspace = true, features = ["backend-override"] }

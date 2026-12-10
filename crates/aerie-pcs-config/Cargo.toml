@@ -24,6 +24,7 @@ akita-challenges = { workspace = true }
 akita-config = { workspace = true }
 akita-error = { workspace = true }
 akita-params = { workspace = true }
+akita-zk-common = { workspace = true }
 
 [dev-dependencies]
 akita-planner = { workspace = true, features = ["catalog-gen"] }

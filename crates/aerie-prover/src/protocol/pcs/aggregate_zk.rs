@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use aerie_falcon::protocol::pcs::aggregate_zk::{
-    self, checkpoint, pad_bytes, projection_seed, AggregateContext, Commitments,
-    FalconAggregateZkProof, FalconAggregateZkVerifier,
+    self, aggregate_context, checkpoint, pad_bytes, projection_seed, AggregateContext, Commitments,
+    FalconAggregateZkProof, FalconAggregateZkVerifier, SourceSchedules,
 };
 use aerie_falcon::protocol::pcs::zk::{
-    aggregate_opening_config, aggregate_zk_catalog, BudgetSource, MainSource, CHUNKING,
+    aggregate_opening_config, catalogs, BudgetSource, MainSource,
 };
 use aerie_falcon::protocol::projection::balanced::{
     BalancedProfile, MASK_CELLS, MASK_VARS, NORM_SIGN, RESIDUAL_SIGN,
@@ -19,15 +19,9 @@ use aerie_falcon::protocol::zk_stages::{
 };
 use aerie_falcon_statement::AggregationStatement;
 use aerie_falcon_witness::AggregationWitness;
-use akita_config::{
-    required_setup_prefix_slot_ids_for_schedule, CommitmentConfig, SetupRequirements,
-    TrustedScheduleCatalog,
-};
+use akita_config::{required_setup_prefix_slot_ids_for_schedule, TrustedScheduleCatalog};
 use akita_error::AkitaError;
-use akita_params::zk::{AkitaZkConfig, ZkOpeningSchedule};
-use akita_params::{
-    BasisMode, PolynomialGroupLayout, PrecommittedGroupProfiles, ScheduleLookupKey,
-};
+use akita_params::{BasisMode, PrecommittedGroupProfiles};
 use akita_pcs::custom_source::SignedBlockPoly;
 use akita_pcs::{
     new_prover_setup, AkitaCommitmentScheme, AkitaProverSetup, GroupContext,
@@ -39,7 +33,8 @@ use akita_transcript::{
 use akita_types::{OpeningClaims, PolynomialGroupClaims};
 use akita_zk_common::{AkitaZkSetup, Q64Ext2Profile};
 use akita_zk_prover::{
-    commit_pads, prove_with_timings, AkitaZkResidualWitness, PreparedCompression,
+    commit_pads, prove_with_timings, residual_commitment_from_opening, AkitaZkResidualWitness,
+    PreparedCompression,
 };
 use jolt_field::{ExtField as _, Ring as _, Zero as _};
 use jolt_transcript::Transcript as _;
@@ -47,7 +42,6 @@ use jolt_zk::masking::{CommittedPads, ZkError};
 use rand_core::OsRng;
 
 use super::commit::signed_group;
-use super::grouped::{catalog, own_profile, plan};
 use super::zk::{Backend, CachedCompletion, CompletionProver};
 use crate::protocol::algebra::eq_table;
 use crate::protocol::manifest::{CommitmentManifest, GroupRole};
@@ -82,113 +76,16 @@ pub struct FalconAggregateZkSetup<P: AggregationParams> {
     phantom: PhantomData<fn() -> P>,
 }
 
-struct SourceSchedules {
-    s1: TrustedScheduleCatalog<MainSource>,
-    slack: TrustedScheduleCatalog<MainSource>,
-    s2: TrustedScheduleCatalog<BudgetSource>,
-    budget: TrustedScheduleCatalog<BudgetSource>,
-    batch: TrustedScheduleCatalog<MainSource>,
-}
-
-impl SourceSchedules {
-    fn from_artifacts(
-        [s1, slack, s2, budget, batch, _, _]: [&[u8]; 7],
-    ) -> Result<Self, AkitaError> {
-        Ok(Self {
-            s1: TrustedScheduleCatalog::from_artifact_bytes(s1, CHUNKING)?,
-            slack: TrustedScheduleCatalog::from_artifact_bytes(slack, CHUNKING)?,
-            s2: TrustedScheduleCatalog::from_artifact_bytes(s2, CHUNKING)?,
-            budget: TrustedScheduleCatalog::from_artifact_bytes(budget, CHUNKING)?,
-            batch: TrustedScheduleCatalog::from_artifact_bytes(batch, CHUNKING)?,
-        })
-    }
-
-    fn precommitted(
-        &self,
-        [s1, slack, s2, budget, mask]: [PolynomialGroupLayout; 5],
-    ) -> Result<PrecommittedGroupProfiles, AkitaError> {
-        let profiles = vec![
-            self.s1
-                .resolve_key(&ScheduleLookupKey::single(s1))?
-                .profiles()
-                .final_group,
-            self.slack
-                .resolve_key(&ScheduleLookupKey::single(slack))?
-                .profiles()
-                .final_group,
-            self.s2
-                .resolve_key(&ScheduleLookupKey::single(s2))?
-                .profiles()
-                .final_group,
-            self.budget
-                .resolve_key(&ScheduleLookupKey::single(budget))?
-                .profiles()
-                .final_group,
-        ];
-        self.batch.resolve_key(&ScheduleLookupKey {
-            precommitteds: profiles.clone(),
-            ..ScheduleLookupKey::single(mask)
-        })?;
-        PrecommittedGroupProfiles::from_profiles(profiles)
-    }
-
-    fn plan(layouts: [PolynomialGroupLayout; 5], cfg: AkitaZkConfig) -> Result<Self, AkitaError> {
-        let [s1, slack, s2, budget, mask] = layouts.map(ScheduleLookupKey::single);
-        let producer = Some(ZkOpeningSchedule::from_config(AkitaZkConfig::new(
-            3, 7, 13, 256,
-        )?));
-        let s1 = plan::<MainSource>(&s1, &[], producer)?;
-        let slack = plan::<MainSource>(&slack, &[], producer)?;
-        let s2 = plan::<BudgetSource>(&s2, &[], producer)?;
-        let budget = plan::<BudgetSource>(&budget, &[], producer)?;
-        let pre = vec![
-            own_profile(&s1),
-            own_profile(&slack),
-            own_profile(&s2),
-            own_profile(&budget),
-        ];
-        let key = ScheduleLookupKey {
-            precommitteds: pre.clone(),
-            ..mask
-        };
-        let main = MainSource::committed_source_contract()?;
-        let narrow = BudgetSource::committed_source_contract()?;
-        let batch = plan::<MainSource>(
-            &key,
-            &[main, main, narrow, narrow],
-            Some(ZkOpeningSchedule::from_config(cfg)),
-        )?;
-        Ok(Self {
-            s1: catalog(vec![], s1)?,
-            slack: catalog(vec![], slack)?,
-            s2: catalog(vec![], s2)?,
-            budget: catalog(vec![], budget)?,
-            batch: catalog(pre, batch)?,
-        })
-    }
-}
-
 impl<P: AggregationParams> FalconAggregateZkSetup<P> {
     pub fn new(records: usize) -> Result<Self, Error> {
-        Self::build(records, true)
-    }
-
-    fn build(records: usize, use_catalog: bool) -> Result<Self, Error> {
         let degree = P::DEGREE_ID;
         let manifest = CommitmentManifest::for_batch_of(degree, records)?;
         let layouts = aggregate_zk::layouts(&manifest);
         let cfg = aggregate_opening_config(degree, manifest.padded_records())?;
-        let embedded = if use_catalog {
-            aggregate_zk_catalog(degree.degree(), manifest.padded_records())?
-        } else {
-            None
-        };
-        let schedules = if let Some(artifacts) = embedded {
-            SourceSchedules::from_artifacts(artifacts)?
-        } else {
-            SourceSchedules::plan(layouts, cfg)?
-        };
+        let schedules = SourceSchedules::from_catalogs(layouts)?;
         let precommitted = schedules.precommitted(layouts)?;
+        let setup = new_prover_setup(&schedules.requirements(layouts[0].num_vars())?)?;
+        let backend = Backend::new(Arc::clone(&setup.expanded))?;
         let SourceSchedules {
             s1,
             slack,
@@ -196,54 +93,18 @@ impl<P: AggregationParams> FalconAggregateZkSetup<P> {
             budget,
             batch,
         } = schedules;
-        let max_vars = layouts[0].num_vars();
-        let max_polys = 9 + MASK_LIMBS;
-        let requirements = SetupRequirements::from_catalog(&batch, max_vars, max_polys)?
-            .union(SetupRequirements::from_catalog(&s1, max_vars, max_polys)?)?
-            .union(SetupRequirements::from_catalog(
-                &slack, max_vars, max_polys,
-            )?)?
-            .union(SetupRequirements::from_catalog(&s2, max_vars, max_polys)?)?
-            .union(SetupRequirements::from_catalog(
-                &budget, max_vars, max_polys,
-            )?)?;
-        let setup = new_prover_setup(&requirements)?;
-        let backend = Backend::new(Arc::clone(&setup.expanded))?;
         let verifier = AkitaCommitmentScheme::new(batch.clone()).setup_verifier(&setup)?;
-        let (messages, operands) =
-            zk_stages::continuation_layout(degree, manifest.padded_records());
-        let mask_terminal = messages - MASK_LIMBS;
-        let stage3_terminal = mask_terminal - MASK_VARS * 2 - 9;
-        let openings: Vec<_> = (stage3_terminal..stage3_terminal + 9)
-            .chain(mask_terminal..messages)
-            .collect();
-        let context = Arc::new(AggregateContext::new_with_layouts(
+        let context = Arc::new(aggregate_context(
+            degree,
+            &manifest,
             layouts,
             cfg,
             batch.clone(),
             verifier,
-            b"aerie/falcon/zk/v1/grouped-pcs".to_vec(),
-            messages,
-            &operands,
-            &openings,
         )?);
-        let (nu_z, nu_aux) = {
-            let shape = context.tail(())?;
-            (
-                shape.sigma_params().projection_plan.nu_z() as usize,
-                shape.layout().nu_aux,
-            )
-        };
-        let completion = if let Some([_, _, _, _, _, z, aux]) = embedded {
-            CompletionProver::from_catalogs(
-                nu_z,
-                nu_aux,
-                TrustedScheduleCatalog::from_artifact_bytes(z, CHUNKING)?,
-                TrustedScheduleCatalog::from_artifact_bytes(aux, CHUNKING)?,
-            )?
-        } else {
-            CompletionProver::new(nu_z, nu_aux)?
-        };
+        let (nu_z, nu_aux) = context.completion_dimensions()?;
+        let (z, aux) = catalogs::completion_rows(nu_z, nu_aux)?;
+        let completion = CompletionProver::from_catalogs(nu_z, nu_aux, z, aux)?;
         let completion_binding = aggregate_zk::completion_binding(&completion.verifier)?;
         let tail = context.tail(CachedCompletion::new(completion)?)?;
         akita_zk_prover::prepare_prover(&tail);
@@ -273,6 +134,10 @@ impl<P: AggregationParams> FalconAggregateZkSetup<P> {
         )
     }
 }
+
+#[cfg(all(test, feature = "parallel"))]
+#[path = "zk_catalog_regen.rs"]
+mod catalog_regen;
 
 /// Timings of the live proving path, in nanoseconds.
 #[derive(Clone, Copy, Debug, Default)]
@@ -553,7 +418,7 @@ fn prove_impl<P: AggregationParams>(
     public_extensions::<F, E, _>(&mut prover, ProtocolSiteId::default(), &masked_auxiliary)?;
     let masked_prefix = prover.narg_string().to_vec();
     let mut verifier = new_verifier_channel(&domain, &masked_prefix);
-    let (relation, residual) = aggregate_zk::replay_opening(
+    let (relation, residual) = aggregate_zk::lower_opening(
         &setup.context,
         tail,
         &setup.manifest,
@@ -563,7 +428,16 @@ fn prove_impl<P: AggregationParams>(
         continuation,
         masked_aerie.len(),
         &mut verifier,
+        residual_opening
+            .stage2_oracle_weights
+            .as_deref()
+            .unwrap_or_default(),
     )?;
+    if residual_commitment_from_opening(&residual_opening) != residual {
+        return Err(Error::internal(
+            "masked prefix and residual witness commitments differ",
+        ));
+    }
     verifier
         .check_eof()
         .map_err(|_| ZkError::TranscriptRejected)
@@ -709,84 +583,6 @@ mod tests {
 
     use super::*;
 
-    const SIZES_512: &[usize] = &[16, 256, 1024, 4096, 32768, 65536];
-    const SIZES_1024: &[usize] = &[16, 1024, 32768, 65536];
-
-    #[test]
-    fn aggregate_zk_catalogs_admit_standard_shapes() {
-        use crate::protocol::FalconDegree;
-        use akita_zk_common::{CompletionFp64Aux2, CompletionFp64Z26};
-
-        for (degree, sizes) in [
-            (FalconDegree::Falcon512, SIZES_512),
-            (FalconDegree::Falcon1024, SIZES_1024),
-        ] {
-            for &size in sizes {
-                let manifest = CommitmentManifest::for_batch_of(degree, size).unwrap();
-                let start = Instant::now();
-                let artifacts = aggregate_zk_catalog(degree.degree(), size)
-                    .unwrap()
-                    .unwrap();
-                let schedules = SourceSchedules::from_artifacts(artifacts).unwrap();
-                schedules
-                    .precommitted(aggregate_zk::layouts(&manifest))
-                    .unwrap();
-                TrustedScheduleCatalog::<CompletionFp64Z26>::from_artifact_bytes(
-                    artifacts[5],
-                    CHUNKING,
-                )
-                .unwrap();
-                TrustedScheduleCatalog::<CompletionFp64Aux2>::from_artifact_bytes(
-                    artifacts[6],
-                    CHUNKING,
-                )
-                .unwrap();
-                eprintln!(
-                    "catalog_load degree={} records={size} ms={:.3}",
-                    degree.degree(),
-                    start.elapsed().as_secs_f64() * 1e3
-                );
-            }
-        }
-    }
-
-    // Run this ignored test in release with AERIE_ZK_CATALOG_OUTPUT pointing
-    // at the destination directory for the regenerated .bin files.
-    #[test]
-    #[ignore = "offline regeneration of the trusted aggregate schedules"]
-    fn regenerate_aggregate_zk_schedules() {
-        use std::path::Path;
-
-        fn append<C: CommitmentConfig>(output: &mut Vec<u8>, table: &TrustedScheduleCatalog<C>) {
-            let bytes = table.catalog().to_artifact_bytes().unwrap();
-            output.extend_from_slice(&u32::try_from(bytes.len()).unwrap().to_le_bytes());
-            output.extend(bytes);
-        }
-
-        fn write<P: AggregationParams>(sizes: &[usize], output: &Path) {
-            for &size in sizes {
-                let stem = format!("{}-{size}", P::DEGREE_ID.degree());
-                eprintln!("planning {stem}");
-                let setup = FalconAggregateZkSetup::<P>::build(size, false).unwrap();
-                let completion = &setup.tail.completion_pcs().inner;
-                let mut bytes = Vec::new();
-                append(&mut bytes, &setup.s1);
-                append(&mut bytes, &setup.slack);
-                append(&mut bytes, &setup.s2);
-                append(&mut bytes, &setup.budget);
-                append(&mut bytes, &setup.batch);
-                append(&mut bytes, &completion.z);
-                append(&mut bytes, &completion.aux);
-                std::fs::write(output.join(format!("aggregate-zk-{stem}.bin")), bytes).unwrap();
-            }
-        }
-        let output = std::env::var_os("AERIE_ZK_CATALOG_OUTPUT").unwrap();
-        let output = Path::new(&output);
-        std::fs::create_dir_all(output).unwrap();
-        write::<Falcon512>(SIZES_512, output);
-        write::<Falcon1024>(SIZES_1024, output);
-    }
-
     fn check<P: AggregationParams + HonestParams>(records: usize, mutate: bool) {
         let (statement, witness) = honest_aggregation::<P>(
             records,
@@ -795,7 +591,7 @@ mod tests {
         )
         .unwrap();
         let setup = FalconAggregateZkSetup::<P>::new(records).unwrap();
-        let verifier = setup.verifier().unwrap();
+        let verifier = FalconAggregateZkVerifier::<P>::from_catalogs(records).unwrap();
         let (proof, metrics) = prove_aggregate_zk_measured(&setup, &statement, &witness).unwrap();
         eprintln!("{:?} {records}: {metrics:?}", P::DEGREE_ID);
         verify_aggregate_zk(&verifier, &statement, &proof).unwrap();

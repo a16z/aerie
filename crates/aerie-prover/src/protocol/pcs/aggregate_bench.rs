@@ -3,14 +3,17 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use aerie_falcon::protocol::pcs::aggregate_zk::{verify_aggregate_zk, FalconAggregateZkProof};
+use aerie_falcon::protocol::pcs::aggregate_zk::{
+    verify_aggregate_zk_measured, FalconAggregateZkProof,
+};
 use aerie_falcon_native::{Falcon1024, Falcon512};
 use aerie_falcon_witness::honest::{honest_aggregation, HonestParams, SaltMode as FixtureSalt};
+use akita_zk_verifier::measure_verification;
 
 use super::aggregate_zk::{prove_aggregate_zk_measured, FalconAggregateZkSetup};
 use super::{serialized_commitment, FalconAggregateSetup};
-use crate::protocol::transport::prove_aggregate_measured_with_mode;
-use crate::{verify_aggregate, AggregationParams, SaltMode};
+use crate::protocol::transport::{prove_aggregate_measured_with_mode, verify_aggregate_measured};
+use crate::{AggregationParams, SaltMode};
 
 #[test]
 #[ignore = "run each case as a separate process via the benchmark driver"]
@@ -22,7 +25,7 @@ fn full_aggregate_case() {
     let records = fields.next().unwrap().parse().unwrap();
     assert!(fields.next().is_none());
     let worker = rayon::ThreadPoolBuilder::new()
-        .num_threads(8)
+        .num_threads(16)
         .stack_size(16 << 20)
         .build()
         .unwrap();
@@ -114,7 +117,10 @@ fn run<P: AggregationParams + HonestParams>(kind: &str, records: usize) {
             )
             .unwrap();
             cpu("after");
-            eprintln!("clear_metrics={metrics:?}");
+            eprintln!(
+                "prove_ms={:.3} clear_metrics={metrics:?}",
+                metrics.total_ns as f64 / 1e6
+            );
             let protocol = metrics.protocol;
             eprintln!(
                 "bytes_total={} bytes_salts={} bytes_roots={} bytes_pcs={}",
@@ -123,7 +129,11 @@ fn run<P: AggregationParams + HonestParams>(kind: &str, records: usize) {
                 protocol.commitment_bytes,
                 protocol.pcs_proof_bytes
             );
-            verify_times(|| verify_aggregate(setup.verifier(), &statement, &proof).unwrap());
+            verify_times(|| {
+                verify_aggregate_measured(setup.verifier(), &statement, &proof)
+                    .unwrap()
+                    .1
+            });
         }
         "zk" => {
             let setup = FalconAggregateZkSetup::<P>::new(records).unwrap();
@@ -137,7 +147,12 @@ fn run<P: AggregationParams + HonestParams>(kind: &str, records: usize) {
             cpu("after");
             eprintln!("prove_ms={:.3} zk_metrics={metrics:?}", ms(elapsed));
             zk_bytes(&proof, records);
-            verify_times(|| verify_aggregate_zk(&verifier, &statement, &proof).unwrap());
+            verify_times(|| {
+                let (result, akita) = measure_verification(|| {
+                    verify_aggregate_zk_measured(&verifier, &statement, &proof)
+                });
+                (result.unwrap(), akita)
+            });
         }
         _ => panic!("unknown aggregate kind"),
     }
@@ -159,30 +174,29 @@ fn ms(elapsed: Duration) -> f64 {
     elapsed.as_secs_f64() * 1_000.0
 }
 
-fn verify_times(verify: impl Fn() + Send + Sync) {
+fn verify_times<M: std::fmt::Debug + Send>(verify: impl Fn() -> M + Send + Sync) {
     for threads in [1, 16] {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .stack_size(16 << 20)
             .build()
             .unwrap();
-        let samples = pool.install(|| {
+        let mut samples = pool.install(|| {
             verify();
-            let mut samples = [Duration::ZERO; 5];
-            for elapsed in &mut samples {
+            std::array::from_fn::<_, 5, _>(|_| {
                 let start = Instant::now();
-                verify();
-                *elapsed = start.elapsed();
-            }
-            samples.sort_unstable();
-            samples
+                let metrics = verify();
+                (start.elapsed(), metrics)
+            })
         });
+        samples.sort_unstable_by_key(|(elapsed, _)| *elapsed);
         eprintln!(
             "verify_{threads}t_min_ms={:.3} verify_{threads}t_median_ms={:.3} samples_ms={:?}",
-            ms(samples[0]),
-            ms(samples[2]),
-            samples.map(ms)
+            ms(samples[0].0),
+            ms(samples[2].0),
+            samples.each_ref().map(|sample| ms(sample.0))
         );
+        eprintln!("verify_{threads}t_breakdown={:?}", samples[2].1);
     }
 }
 

@@ -3,13 +3,12 @@
 use std::sync::Arc;
 
 use aerie_falcon::protocol::pcs::zk::{
-    opening_config, AkitaZkContext, BudgetSource, FalconZkCommitments, FalconZkCompletionVerifier,
-    FalconZkPoints, FalconZkProof, FalconZkVerifier, MainSource,
+    catalogs, group_layouts, opening_config, AkitaZkContext, BudgetSource, FalconZkCommitments,
+    FalconZkCompletionVerifier, FalconZkPoints, FalconZkProof, FalconZkVerifier, MainSource,
 };
-use akita_config::{
-    required_setup_prefix_slot_ids_for_schedule, CommitmentConfig, TrustedScheduleCatalog,
-};
+use akita_config::{required_setup_prefix_slot_ids_for_schedule, TrustedScheduleCatalog};
 use akita_error::AkitaError;
+#[cfg(test)]
 use akita_params::zk::{AkitaZkConfig, ZkOpeningSchedule};
 use akita_params::{
     BasisMode, PolynomialGroupLayout, PrecommittedGroupProfiles, ScheduleLookupKey,
@@ -26,7 +25,7 @@ use akita_zk_prover::{
     prove_standalone_zk_opening, AkitaCompletionHint, AkitaCompletionProver, CompletionPcsProver,
     StandaloneZkOpeningTimingsNs,
 };
-use akita_zk_verifier::{replay_standalone_prefix, AkitaCompletionVerifier};
+use akita_zk_verifier::{lower_proved_standalone_prefix, AkitaCompletionVerifier};
 use jolt_transcript::Transcript;
 use rand_core::OsRng;
 
@@ -36,8 +35,12 @@ use crate::protocol::{FalconDegree, FalconWitness};
 use crate::substrate::{BaseField, OpeningField};
 use crate::AggregationError as Error;
 
-use super::grouped::{catalog, own_profile, plan, GroupedProver};
+use super::grouped::GroupedProver;
+#[cfg(test)]
+use super::grouped::{own_profile, plan};
 use super::GroupHandle;
+#[cfg(test)]
+use akita_config::CommitmentConfig;
 
 #[cfg(test)]
 #[test]
@@ -93,14 +96,24 @@ pub struct FalconZkProver {
 impl FalconZkProver {
     pub fn new(degree: FalconDegree, records: usize) -> Result<Self, Error> {
         let manifest = CommitmentManifest::for_batch_of(degree, records)?;
-        // The three single-group rows pin producer commitment profiles.
-        // Only the grouped row controls the masked opening and residual tail.
-        let producer = AkitaZkConfig::new(3, 7, 13, 256)?;
-        let opening = opening_config(degree, records)?;
-        let groups = GroupedProver::plan(
+        opening_config(degree, records)?;
+        let [s1, slack, s2, budget] = group_layouts(&manifest).map(ScheduleLookupKey::single);
+        let wide = catalogs::width14()?;
+        let narrow = catalogs::width4()?;
+        let batch = ScheduleLookupKey {
+            precommitteds: vec![
+                wide.resolve_key(&s1)?.profiles().final_group,
+                wide.resolve_key(&slack)?.profiles().final_group,
+                narrow.resolve_key(&s2)?.profiles().final_group,
+            ],
+            ..budget
+        };
+        let groups = GroupedProver::new(
             &manifest,
-            Some(ZkOpeningSchedule::from_config(producer)),
-            Some(ZkOpeningSchedule::from_config(opening)),
+            catalogs::selected_row(wide, &s1)?,
+            catalogs::selected_row(wide, &slack)?,
+            catalogs::selected_row(narrow, &s2)?,
+            catalogs::selected_row(catalogs::standalone()?, &batch)?,
         )?;
         let scheme = AkitaCommitmentScheme::new(groups.batch.clone());
         let context = Arc::new(AkitaZkContext::new(
@@ -109,14 +122,9 @@ impl FalconZkProver {
             groups.batch.clone(),
             scheme.setup_verifier(&groups.setup)?,
         )?);
-        let (nu_z, nu_aux) = {
-            let shape = context.tail(())?;
-            (
-                shape.sigma_params().projection_plan.nu_z() as usize,
-                shape.layout().nu_aux,
-            )
-        };
-        let completion = CompletionProver::new(nu_z, nu_aux)?;
+        let (nu_z, nu_aux) = context.completion_dimensions()?;
+        let (z, aux) = catalogs::completion_rows(nu_z, nu_aux)?;
+        let completion = CompletionProver::from_catalogs(nu_z, nu_aux, z, aux)?;
         Ok(Self {
             degree,
             groups,
@@ -218,10 +226,10 @@ impl FalconZkProver {
             &tail,
             BasisMode::Lagrange,
             &mut OsRng,
-            |prefix| {
+            |prefix, proved_stage2| {
                 let mut transcript =
                     akita_transcript::new_verifier_channel(&domain, prefix.masked_prefix_narg);
-                let residual = replay_standalone_prefix(
+                let residual = lower_proved_standalone_prefix(
                     &self.context.verifier,
                     public_statement,
                     evaluations.len(),
@@ -230,6 +238,7 @@ impl FalconZkProver {
                     prefix,
                     BasisMode::Lagrange,
                     &mut transcript,
+                    proved_stage2,
                 )?;
                 transcript
                     .check_eof()
@@ -252,26 +261,6 @@ pub(super) struct CompletionProver {
 }
 
 impl CompletionProver {
-    pub(super) fn new(nu_z: usize, nu_aux: usize) -> Result<Self, AkitaError> {
-        let z = plan::<CompletionFp64Z26>(
-            &ScheduleLookupKey::single(PolynomialGroupLayout::new(nu_z, 1)),
-            &[],
-            None,
-        )?;
-        let z_profile = own_profile(&z);
-        let aux = plan::<CompletionFp64Aux2>(
-            &ScheduleLookupKey {
-                precommitteds: vec![z_profile],
-                ..ScheduleLookupKey::single(PolynomialGroupLayout::new(nu_aux, 1))
-            },
-            &[CompletionFp64Z26::committed_source_contract()?],
-            None,
-        )?;
-        let z = catalog::<CompletionFp64Z26>(vec![], z)?;
-        let aux = catalog::<CompletionFp64Aux2>(vec![z_profile], aux)?;
-        Self::from_catalogs(nu_z, nu_aux, z, aux)
-    }
-
     pub(super) fn from_catalogs(
         nu_z: usize,
         nu_aux: usize,

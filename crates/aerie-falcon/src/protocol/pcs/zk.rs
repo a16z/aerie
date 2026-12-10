@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use akita_config::{proof_optimized::fp64::DenseBounded, CommitmentConfig, TrustedScheduleCatalog};
+use akita_config::{CommitmentConfig, SetupRequirements, TrustedScheduleCatalog};
 use akita_error::AkitaError;
 use akita_params::zk::{
     AdmittedZkSchedule, AkitaZkConfig, AkitaZkL2Input, AkitaZkL2Plan, ResidualGeometry,
@@ -49,72 +49,18 @@ pub type FalconZkCommitments = [CommittedGroup<BaseField>; GROUP_COUNT];
 pub type FalconZkPoints = [Vec<OpeningField>; GROUP_COUNT];
 pub type FalconZkCompletionVerifier = AkitaCompletionVerifier<CompletionFp64Aux2>;
 
-/// Hiding versions of the signed Falcon source contracts, using Lane A's
-/// `DenseBounded` search policy.
-#[derive(Clone, Copy, Debug)]
-pub struct FalconZkSource<const WIDTH: u32>;
-
-impl<const WIDTH: u32> CommitmentConfig for FalconZkSource<WIDTH> {
-    type Field = BaseField;
-    type ExtField = OpeningField;
-    const IS_ZK: bool = true;
-    const RING_DIMENSION_SCHEDULE: akita_config::RingDimensionSchedule =
-        DenseBounded::RING_DIMENSION_SCHEDULE;
-
-    fn schedule_family_name() -> &'static str {
-        "aerie_falcon_q64_ext2"
-    }
-
-    fn decomposition() -> akita_params::DecompositionParams {
-        akita_params::DecompositionParams {
-            log_commit_bound: WIDTH,
-            ..DenseBounded::decomposition()
-        }
-    }
-
-    fn ring_challenge_config(
-        d: usize,
-    ) -> Result<akita_challenges::SparseChallengeConfig, AkitaError> {
-        DenseBounded::ring_challenge_config(d)
-    }
-
-    fn sis_modulus_profile() -> akita_params::SisModulusProfileId {
-        Q64Ext2Profile::MODULUS_PROFILE
-    }
-
-    fn opening_basis_range() -> (u32, u32) {
-        DenseBounded::opening_basis_range()
-    }
-
-    fn inner_basis_range() -> (u32, u32) {
-        DenseBounded::inner_basis_range()
-    }
-
-    fn committed_source_class() -> akita_params::sis::CommittedSourceClass {
-        DenseBounded::committed_source_class()
-    }
-}
-
 #[doc(hidden)]
-pub use aerie_pcs_config::aggregate_zk_catalog;
-
-pub type MainSource = FalconZkSource<14>;
-pub type BudgetSource = FalconZkSource<4>;
+pub use aerie_pcs_config::zk as catalogs;
+pub use aerie_pcs_config::zk::{BudgetSource, FalconZkSource, MainSource};
 
 /// Certified opening parameters for the supported standalone PCS shapes.
 pub fn opening_config(degree: FalconDegree, records: usize) -> Result<AkitaZkConfig, AkitaError> {
-    let cut = match (degree, records) {
-        (FalconDegree::Falcon512, 16 | 256 | 1024) | (FalconDegree::Falcon1024, 16) => 3,
-        (FalconDegree::Falcon512, 4096) | (FalconDegree::Falcon1024, 1024) => 4,
-        (FalconDegree::Falcon512, 32768) | (FalconDegree::Falcon1024, 65536) => 5,
-        (FalconDegree::Falcon512, 65536) => 6,
-        _ => {
-            return Err(AkitaError::UnsupportedSchedule(
-                "unsupported Falcon ZK PCS batch".into(),
-            ))
-        }
-    };
-    AkitaZkConfig::new(cut, RESPONSE_DIGITS, ALPHA, RESIDUAL_DIM)
+    if degree.padded_records(records).ok() != Some(records) {
+        return Err(AkitaError::UnsupportedSchedule(
+            "unsupported Falcon ZK PCS batch".into(),
+        ));
+    }
+    aggregate_opening_config(degree, records)
 }
 
 /// Opening geometry for the five-group aggregate, including intermediate
@@ -125,8 +71,9 @@ pub fn aggregate_opening_config(
     records: usize,
 ) -> Result<AkitaZkConfig, AkitaError> {
     let cut = match (degree, records) {
-        (FalconDegree::Falcon512, 1..=1024) | (FalconDegree::Falcon1024, 1..=256) => 3,
-        (FalconDegree::Falcon512, 1025..=4096) | (FalconDegree::Falcon1024, 257..=4096) => 4,
+        // Falcon-512 at 1024 and Falcon-1024 at 512 share a physical opening key.
+        (FalconDegree::Falcon512, 1..=1024) | (FalconDegree::Falcon1024, 1..=512) => 3,
+        (FalconDegree::Falcon512, 1025..=4096) | (FalconDegree::Falcon1024, 513..=4096) => 4,
         (FalconDegree::Falcon512, 4097..=32768) | (FalconDegree::Falcon1024, 4097..=65536) => 5,
         (FalconDegree::Falcon512, 32769..=65536) => 6,
         _ => {
@@ -262,10 +209,12 @@ where
                 })
                 .collect()
         });
-        let compression = TwoLevelBinaryCompression::<BaseField, 64, 32, 3>::new(
-            seed.seed,
-            geometry.commitment_len()?,
-        )?;
+        let compression = TwoLevelBinaryCompression::<
+            BaseField,
+            { Q64Ext2Profile::COMPRESSION_D1 },
+            { Q64Ext2Profile::COMPRESSION_D2 },
+            { Q64Ext2Profile::CRT_NUM_PRIMES },
+        >::new(seed.seed, geometry.commitment_len()?)?;
         let mut count = CommittedPadsView::counting();
         let claims: usize = layouts.iter().map(|layout| layout.num_polynomials()).sum();
         count.take(continuation_messages).map_err(Error::backend)?;
@@ -360,6 +309,15 @@ where
         }
     }
 
+    #[doc(hidden)]
+    pub fn completion_dimensions(&self) -> Result<(usize, usize), AkitaError> {
+        let shape = self.tail(())?;
+        Ok((
+            shape.sigma_params().projection_plan.nu_z() as usize,
+            shape.layout().nu_aux,
+        ))
+    }
+
     pub fn tail<Pcs>(
         &self,
         completion: Pcs,
@@ -416,6 +374,18 @@ impl FalconZkVerifier {
         )
         .map_err(Error::backend)
     }
+}
+
+pub(super) fn completion_verifier(
+    (nu_z, nu_aux): (usize, usize),
+) -> Result<FalconZkCompletionVerifier, AkitaError> {
+    let (_, aux) = catalogs::completion_rows(nu_z, nu_aux)?;
+    let row = aux.rows().next().expect("selected completion row");
+    let selection = row.selection();
+    let requirements = SetupRequirements::from_catalog(&aux, nu_z.max(nu_aux), 2)?;
+    let setup = super::setup::derive_seed_only_setup(&requirements)?;
+    let verifier = AkitaVerifier::for_selection(setup, aux, selection, None, SetupMode::Check)?;
+    Ok(AkitaCompletionVerifier::new(Arc::new(verifier)))
 }
 
 fn statement<'a>(

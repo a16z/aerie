@@ -85,7 +85,7 @@ def run_case(executable, case, directory):
         host(log)
     pid_path.unlink(missing_ok=True)
     print(f"{case} status={status} rss_ceiling={ceiling} log={case_path.with_suffix('.log')}", flush=True)
-    return ceiling or status == 0
+    return status == 0 and not ceiling
 
 
 def main():

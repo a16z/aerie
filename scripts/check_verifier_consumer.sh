@@ -18,13 +18,20 @@ edition = "2021"
 aerie = { path = "$repo/crates/aerie", default-features = false, features = ["verifier"] }
 EOF
 cat > "$consumer/src/main.rs" <<'EOF'
-use aerie::falcon::{verify_aggregate, Falcon512, Falcon1024, FalconVerifierSetup};
+use aerie::falcon::{
+    verify_aggregate, verify_aggregate_zk, Falcon512, Falcon1024, FalconAggregateZkVerifier,
+    FalconVerifierSetup,
+};
 
 fn main() {
     let _ = FalconVerifierSetup::<Falcon512>::new;
     let _ = verify_aggregate::<Falcon512>;
     let _ = FalconVerifierSetup::<Falcon1024>::new;
     let _ = verify_aggregate::<Falcon1024>;
+    let _ = FalconAggregateZkVerifier::<Falcon512>::from_catalogs;
+    let _ = verify_aggregate_zk::<Falcon512>;
+    let _ = FalconAggregateZkVerifier::<Falcon1024>::from_catalogs;
+    let _ = verify_aggregate_zk::<Falcon1024>;
 }
 EOF
 cp "$repo/Cargo.lock" "$consumer/Cargo.lock"

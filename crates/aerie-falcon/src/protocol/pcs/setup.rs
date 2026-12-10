@@ -49,6 +49,29 @@ pub fn shared_setup_requirements(
     Ok(requirements)
 }
 
+pub(super) fn derive_seed_only_setup(
+    requirements: &SetupRequirements<BaseField>,
+) -> Result<AkitaVerifierSetup<BaseField>, AkitaError> {
+    validate_seed_only_metadata(false, std::iter::empty(), requirements.prefix_slot_ids())?;
+    let descriptor = AkitaSetupDescriptor {
+        max_num_vars: requirements.max_num_vars(),
+        max_num_batched_polys: requirements.max_num_batched_polys(),
+        num_field_elements: requirements.matrix_capacity().num_field_elements,
+        setup_seed: sample_akita_setup_seed(),
+    };
+    descriptor.check().map_err(|error| {
+        AkitaError::InvalidSetup(format!("setup seed validation failed: {error}"))
+    })?;
+    let matrix = derive_public_matrix_prefix::<BaseField>(
+        descriptor.num_field_elements,
+        &descriptor.setup_seed,
+    );
+    let registry = SetupPrefixVerifierRegistry::new(descriptor.setup_seed.clone());
+    let expanded =
+        Arc::new(AkitaExpandedSetup::from_trusted_seed_derived_parts_unchecked(descriptor, matrix));
+    AkitaVerifierSetup::from_parts(expanded, registry)
+}
+
 /// Reject recursive setup policy, marked groups, or required prefix commitments
 /// before allocating the seed-derived public matrix.
 fn validate_seed_only_metadata<'a>(
@@ -127,24 +150,7 @@ impl<P: AggregationParams> FalconVerifierSetup<P> {
             max_physical_vars(&cells),
             total_group_polynomials(&manifest),
         )?;
-        let descriptor = AkitaSetupDescriptor {
-            max_num_vars: requirements.max_num_vars(),
-            max_num_batched_polys: requirements.max_num_batched_polys(),
-            num_field_elements: requirements.matrix_capacity().num_field_elements,
-            setup_seed: sample_akita_setup_seed(),
-        };
-        descriptor.check().map_err(|error| {
-            AkitaError::InvalidSetup(format!("setup seed validation failed: {error}"))
-        })?;
-        let matrix = derive_public_matrix_prefix::<BaseField>(
-            descriptor.num_field_elements,
-            &descriptor.setup_seed,
-        );
-        let registry = SetupPrefixVerifierRegistry::new(descriptor.setup_seed.clone());
-        let expanded = Arc::new(
-            AkitaExpandedSetup::from_trusted_seed_derived_parts_unchecked(descriptor, matrix),
-        );
-        Self::from_derived_setup(records, AkitaVerifierSetup::from_parts(expanded, registry)?)
+        Self::from_derived_setup(records, derive_seed_only_setup(&requirements)?)
     }
 
     /// Prepare one verifier over an already-derived, full-capacity setup.
