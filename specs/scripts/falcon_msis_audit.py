@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPORT = HERE / "falcon_pcs_catalog_audit.json"
 EXPECTED_SCHEMA = "aerie-pcs-catalog-audit-v1"
-EXPECTED_AKITA = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc"
+EXPECTED_AKITA = "8a2bac1142d224888d0ba30489fddfa0acee3277"
 V1_AKITA = "e023b6a46143f7b23199ccecb2684192baf7b640"
 V1_REPORT = HERE.parent / "evidence" / "falcon-v1-pcs-catalog-audit.json.gz"
 V1_REPORT_SHA256 = "2bb3b0c78a3d69daab47ed5fd2d8e34d4aff831ff280b44928e79f480a1ed8de"
