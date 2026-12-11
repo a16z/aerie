@@ -23,7 +23,7 @@ use akita_zk_common::{
 };
 use akita_zk_prover::{
     prove_standalone_zk_opening, AkitaCompletionHint, AkitaCompletionProver, CompletionPcsProver,
-    StandaloneZkOpeningTimingsNs,
+    SharedCompletionCoordinates, StandaloneZkOpeningTimingsNs,
 };
 use akita_zk_verifier::{lower_proved_standalone_prefix, AkitaCompletionVerifier};
 use jolt_transcript::Transcript;
@@ -331,10 +331,13 @@ impl CompletionProver {
             self.aux.clone(),
             &self.backend,
             prefixes,
-            |z, aux, nu_z, nu_aux| {
+            |z: SharedCompletionCoordinates<i32>,
+             aux: SharedCompletionCoordinates<i8>,
+             nu_z,
+             nu_aux| {
                 let source_z = self
                     .backend
-                    .import_source(vec![SignedBlockPoly::i32(z, nu_z)?])?;
+                    .import_source(vec![SignedBlockPoly::shared_i32(z.into_shared(), nu_z)?])?;
                 let out_z = self.backend.commit(
                     &self.z,
                     &source_z,
@@ -345,7 +348,7 @@ impl CompletionProver {
                     .profile()])?;
                 let source_aux = self
                     .backend
-                    .import_source(vec![SignedBlockPoly::i8(aux, nu_aux)?])?;
+                    .import_source(vec![SignedBlockPoly::shared_i8(aux.into_shared(), nu_aux)?])?;
                 let out_aux = self.backend.commit(
                     &self.aux,
                     &source_aux,
@@ -426,9 +429,19 @@ impl CompletionPcsProver<BaseField, OpeningField> for CachedCompletion {
         nu_z: usize,
         nu_aux: usize,
     ) -> Result<(Self::Commitment, Self::OpeningHint), AkitaError> {
+        self.commit_shared_completion_groups(z.into(), aux.into(), nu_z, nu_aux)
+    }
+
+    fn commit_shared_completion_groups(
+        &self,
+        z: SharedCompletionCoordinates<i32>,
+        aux: SharedCompletionCoordinates<i8>,
+        nu_z: usize,
+        nu_aux: usize,
+    ) -> Result<(Self::Commitment, Self::OpeningHint), AkitaError> {
         self.inner
             .pcs(&self.prefixes)
-            .commit_completion_groups(z, aux, nu_z, nu_aux)
+            .commit_shared_completion_groups(z, aux, nu_z, nu_aux)
     }
 
     fn prove_opening(
