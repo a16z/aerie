@@ -33,8 +33,8 @@ use akita_transcript::{
 use akita_types::{OpeningClaims, PolynomialGroupClaims};
 use akita_zk_common::{AkitaZkSetup, Q64Ext2Profile};
 use akita_zk_prover::{
-    commit_pads, prove_with_timings, residual_commitment_from_opening, AkitaZkResidualWitness,
-    PreparedCompression,
+    commit_pads, prove_with_timings, residual_commitment_from_opening, PreparedCompression,
+    ResidualWitness,
 };
 use jolt_field::{ExtField as _, Ring as _, Zero as _};
 use jolt_transcript::Transcript as _;
@@ -279,10 +279,10 @@ fn prove_impl<P: AggregationParams>(
 
     let start = Instant::now();
     let tail = &setup.tail;
-    let anchor = tail
-        .anchor_setup()
-        .ok_or_else(|| Error::internal("missing aggregate residual anchor"))?;
-    let compressor = PreparedCompression(anchor.u_a_compression());
+    let residual_setup = tail
+        .residual_setup()
+        .ok_or_else(|| Error::internal("missing aggregate residual setup"))?;
+    let compressor = PreparedCompression(residual_setup.u_res_compression());
     let mut prover = new_prover_channel(&domain);
     let (mut pads, pad_commitment) = commit_pads(
         tail.pad_setup(),
@@ -448,8 +448,8 @@ fn prove_impl<P: AggregationParams>(
         tail,
         &relation,
         pads,
-        &residual,
-        &AkitaZkResidualWitness::from_residual_opening(residual_opening),
+        Some(&residual),
+        Some(&ResidualWitness::from_residual_opening(residual_opening)),
         &mut prover,
         &mut rng,
     )

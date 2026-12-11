@@ -15,7 +15,7 @@ use akita_transcript::{new_verifier_channel, public_extensions, ProtocolSiteId, 
 use akita_types::{AkitaVerifierSetup, CommittedGroup, Stage2OracleWeights};
 use akita_zk_common::{
     AkitaCompletionCommitment, AkitaCompletionProof, AkitaZkPadCommitment, AkitaZkProof,
-    AkitaZkResidualCommitment, AkitaZkSetup, Q64Ext2Profile,
+    AkitaZkSetup, Q64Ext2Profile, ResidualCommitment,
 };
 use akita_zk_verifier::{
     receive_pad_commitment, residual_commitment_from_claim, AkitaZkVerifierBackend,
@@ -450,7 +450,7 @@ fn verify_aggregate_zk_impl<P: AggregationParams, const MEASURE: bool>(
         &relation,
         &setup.context.pad_layout,
         &proof.pad_commitment,
-        &residual,
+        Some(&residual),
         &proof.akita_zk,
         &mut verifier,
     )
@@ -487,7 +487,7 @@ pub fn lower_opening<Pcs>(
     message_count: usize,
     transcript: &mut VerifierChannel<'_>,
     proved_stage2: &[Stage2OracleWeights<E>],
-) -> Result<(ResidualRelation<E>, AkitaZkResidualCommitment<F, E>), AggregationError> {
+) -> Result<(ResidualRelation<E>, ResidualCommitment<F, E>), AggregationError> {
     let layout = &context.pad_layout;
     let mut pads =
         receive_pad_commitment(tail.pad_setup(), layout, pad_commitment.clone(), transcript)
@@ -503,16 +503,16 @@ pub fn lower_opening<Pcs>(
         &continuation.mask_point,
     );
     let statement = context.statement(&points, commitments)?;
-    let anchor = tail
-        .anchor_setup()
-        .ok_or_else(|| AggregationError::internal("missing aggregate residual anchor"))?;
+    let residual_setup = tail
+        .residual_setup()
+        .ok_or_else(|| AggregationError::internal("missing aggregate residual setup"))?;
     // Only the local prover supplies weights. An empty slice checks Stage 2 from setup.
     let prefix = context.verifier.lower_proved_masked_prefix(
         transcript,
         &mut pads,
         statement,
         continuation.opening_claims,
-        anchor.u_a_compression(),
+        residual_setup.u_res_compression(),
         BasisMode::Lagrange,
         proved_stage2,
     )?;

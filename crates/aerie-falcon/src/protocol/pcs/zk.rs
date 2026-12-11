@@ -21,7 +21,8 @@ use akita_verifier::{AkitaVerifier, SetupMode};
 use akita_zk_common::{
     AkitaCompletionCommitment, AkitaCompletionProof, AkitaZkProfile, AkitaZkSetup,
     CompletionFp64Aux2, CompletionFp64Z26, PadCommitmentParams, Q64Ext2Profile, SigmaParams,
-    StandaloneZkOpeningProof, TwoLevelBinaryCompression, CHALLENGE_RING_DIM, PAD_DIGITS_PER_SCALAR,
+    StandaloneZkOpeningProof, TwoLevelBinaryCompression, CHALLENGE_RING_DIM,
+    PAD_DIGITS_PER_FIELD_ELEMENT,
 };
 use akita_zk_verifier::{verify_standalone_zk_opening, AkitaCompletionVerifier};
 use jolt_field::{CanonicalEncoding, ExtField, Ring, Zero};
@@ -423,7 +424,7 @@ fn response_plan(
     let modulus = Q64Ext2Profile::MODULUS_PROFILE;
     let ext = Q64Ext2Profile::EXT_DEGREE;
     let pad_shape = PadCommitmentParams::new(modulus, d, ext, pads)?;
-    let pad_cells = (pad_shape.pad_ring_cols + pad_shape.mask_g_ring_cols) * d;
+    let pad_cells = (pad_shape.pad_ring_cols + pad_shape.g_mask_cols) * d;
     let mut input = AkitaZkL2Input {
         modulus,
         claim_extension_degree: ext,
@@ -440,28 +441,28 @@ fn response_plan(
         outer_digits: profile.outer.digits.num_digits,
         outer_digit_abs_bound: 1 << (profile.outer.digits.log_basis - 1),
         pad_cells,
-        const_ops_cells: pad_shape.const_op_ring_cols * d,
-        const_ops_l2_sq: (pads.operand_pads.len() * PAD_DIGITS_PER_SCALAR * CHALLENGE_RING_DIM)
-            as u128,
+        operand_pad_cells: pad_shape.operand_pad_cols * d,
+        operand_pad_l2_sq: (pads.operand_pads.len()
+            * PAD_DIGITS_PER_FIELD_ELEMENT
+            * CHALLENGE_RING_DIM) as u128,
         challenge_op_norm: DEFAULT_CHALLENGE_OP_NORM,
         weak_opening_factor: DEFAULT_WEAK_OPENING_FACTOR,
         projection_honest_abort_bits: DEFAULT_PROJECTION_HONEST_ABORT_BITS,
         box_cap_failure_bits: DEFAULT_BOX_CAP_FAILURE_BITS,
     };
     let initial = AkitaZkL2Plan::select(&input)?;
-    // Charge any extra salt in the admitted anchor as pad digits.
+    // Charge any extra residual blinding as pad digits.
     input.pad_cells += profile
-        .randomness_columns
-        .saturating_sub(initial.anchor_salt_columns)
+        .blinding_cols
+        .saturating_sub(initial.residual_blinding_cols)
         * d;
     let plan = AkitaZkL2Plan::select(&input)?;
-    if plan.rank_a > a
-        || plan.rank_b > b
-        || plan.anchor_salt_columns * d + input.pad_cells
-            < profile.randomness_columns * d + pad_cells
+    if plan.inner_rank > a
+        || plan.outer_rank > b
+        || plan.residual_blinding_cols * d + input.pad_cells < profile.blinding_cols * d + pad_cells
     {
         return Err(invalid_setup(
-            "Falcon ZK anchor exceeds the certified response geometry",
+            "Falcon ZK residual exceeds the certified response geometry",
         ));
     }
     let sigma = SigmaParams::from_l2_plan(&plan, f64::from(ALPHA))?;

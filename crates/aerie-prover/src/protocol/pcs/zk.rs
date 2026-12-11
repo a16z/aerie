@@ -501,7 +501,7 @@ mod tests {
         assert!(committed
             .commitments
             .iter()
-            .all(|cm| cm.profile().randomness_columns > 0));
+            .all(|cm| cm.profile().blinding_cols > 0));
         let commitments = committed.commitments.clone();
         let (proof, timings) = prover.open(committed, &points, &values, &SESSION).unwrap();
         assert!(timings.akita_zk.sigma_attempts > 0);

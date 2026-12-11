@@ -60,31 +60,31 @@ aerie-profiling = { path = "crates/aerie-profiling" }
 # Pin upstream Akita and its exact jolt-field revision together.
 # Advance them deliberately; a local checkout can still override them
 # through a `[patch]` table in the untracked .cargo/config.toml.
-akita-algebra = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc" }
-akita-challenges = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-config = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-error = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc" }
+akita-algebra = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277" }
+akita-challenges = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-config = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-error = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277" }
 jolt-field = { git = "https://github.com/a16z/jolt", rev = "aa6b9bd24272057680699bda07dbe7c2efd7ba0d", default-features = false, features = [
   "solinas",
 ] }
 jolt-poly = { git = "https://github.com/a16z/jolt", rev = "aa6b9bd24272057680699bda07dbe7c2efd7ba0d", default-features = false }
-akita-params = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-pcs = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-planner = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-prover = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-schedules = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-serialization = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc" }
-akita-sumcheck = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-transcript = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = [
+akita-params = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-pcs = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-planner = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-prover = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-schedules = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-serialization = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277" }
+akita-sumcheck = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-transcript = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = [
   "transcript-blake2b",
 ] }
-akita-types = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-verifier = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = [
+akita-types = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-verifier = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = [
   "transcript-blake2b",
 ] }
-akita-zk-common = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-zk-verifier = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b"] }
-akita-zk-prover = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "e89629cf9ecfcd7dde514ceacf931b4a62fd38fc", default-features = false, features = ["transcript-blake2b", "parallel", "simd"] }
+akita-zk-common = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-zk-verifier = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b"] }
+akita-zk-prover = { git = "https://github.com/LayerZero-Labs/akita.git", rev = "8a2bac1142d224888d0ba30489fddfa0acee3277", default-features = false, features = ["transcript-blake2b", "parallel", "simd"] }
 # Use the same transcript and Spongefish versions as Akita.
 jolt-transcript = { git = "https://github.com/a16z/jolt", rev = "aa6b9bd24272057680699bda07dbe7c2efd7ba0d", default-features = false }
 jolt-zk = { git = "https://github.com/a16z/jolt", rev = "aa6b9bd24272057680699bda07dbe7c2efd7ba0d", default-features = false }
