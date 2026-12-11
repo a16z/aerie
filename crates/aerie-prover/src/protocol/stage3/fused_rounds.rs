@@ -6,7 +6,7 @@
 //! Each task folds and contracts disjoint blocks before they leave cache.
 
 use crate::error::AggregationError;
-use akita_algebra::split_eq::GruenSplitEq;
+use akita_algebra::{gruen_split_eq, GruenSplitEqPolynomial};
 use jolt_field::{Fold, One, Ring, Unreduced, Zero};
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -79,13 +79,13 @@ struct LaneBuffers {
 }
 
 struct EqualityStates {
-    sign: GruenSplitEq<E>,
-    coefficient_norm: GruenSplitEq<E>,
-    slack_norm: GruenSplitEq<E>,
-    high_budget: GruenSplitEq<E>,
-    signature_budget: GruenSplitEq<E>,
-    s1_reduction: GruenSplitEq<E>,
-    slack_reduction: GruenSplitEq<E>,
+    sign: GruenSplitEqPolynomial<E>,
+    coefficient_norm: GruenSplitEqPolynomial<E>,
+    slack_norm: GruenSplitEqPolynomial<E>,
+    high_budget: GruenSplitEqPolynomial<E>,
+    signature_budget: GruenSplitEqPolynomial<E>,
+    s1_reduction: GruenSplitEqPolynomial<E>,
+    slack_reduction: GruenSplitEqPolynomial<E>,
 }
 
 #[derive(Clone, Copy)]
@@ -143,15 +143,15 @@ fn initial_s1_coefficients(s1: &[i16], first: &[E], second: &[E], endpoint: bool
 }
 
 impl<'a> EqView<'a> {
-    fn new(eq: &'a GruenSplitEq<E>, scale: E) -> Self {
-        let (first, second) = eq.remaining_eq_tables();
+    fn new(eq: &'a GruenSplitEqPolynomial<E>, scale: E) -> Self {
+        let (first, second) = (eq.e_in_current(), eq.e_out_current());
         debug_assert!(first.len().is_power_of_two());
         Self {
             first,
             second,
             first_mask: first.len() - 1,
             first_shift: first.len().trailing_zeros(),
-            tau: eq.current_tau(),
+            tau: eq.round().expect("active equality round").coordinate(),
             scalar: eq.current_scalar() * scale,
         }
     }
@@ -247,16 +247,13 @@ impl<'a> Engine<'a> {
             gamma[11] * stage1.projection_claims[1],
         ];
         let equalities = EqualityStates {
-            sign: GruenSplitEq::with_initial_scalar(&stage2.point, gamma[6])?,
-            coefficient_norm: GruenSplitEq::with_initial_scalar(row_point, gamma[7])?,
-            slack_norm: GruenSplitEq::with_initial_scalar(row_point, gamma[7])?,
-            high_budget: GruenSplitEq::with_initial_scalar(row_point, gamma[8])?,
-            signature_budget: GruenSplitEq::with_initial_scalar(row_point, gamma[8])?,
-            s1_reduction: GruenSplitEq::with_initial_scalar(&stage1.projection_point, gamma[10])?,
-            slack_reduction: GruenSplitEq::with_initial_scalar(
-                &stage1.slack_projection_point,
-                gamma[11],
-            )?,
+            sign: gruen_split_eq(&stage2.point, Some(gamma[6]))?,
+            coefficient_norm: gruen_split_eq(row_point, Some(gamma[7]))?,
+            slack_norm: gruen_split_eq(row_point, Some(gamma[7]))?,
+            high_budget: gruen_split_eq(row_point, Some(gamma[8]))?,
+            signature_budget: gruen_split_eq(row_point, Some(gamma[8]))?,
+            s1_reduction: gruen_split_eq(&stage1.projection_point, Some(gamma[10]))?,
+            slack_reduction: gruen_split_eq(&stage1.slack_projection_point, Some(gamma[11]))?,
         };
         let mut engine = Self {
             raw_s1: &batch.s1,
@@ -380,16 +377,44 @@ impl<'a> Engine<'a> {
             self.claims[id] = evaluate_compressed(self.messages[id], self.claims[id], challenge);
         }
         self.ring.bind_metadata(self.messages[7], challenge);
-        self.equalities.sign.bind(challenge);
-        self.equalities.s1_reduction.bind(challenge);
+        self.equalities
+            .sign
+            .round_mut()
+            .expect("active equality round")
+            .bind(challenge);
+        self.equalities
+            .s1_reduction
+            .round_mut()
+            .expect("active equality round")
+            .bind(challenge);
         if previous >= self.coefficient_vars {
-            self.equalities.coefficient_norm.bind(challenge);
-            self.equalities.slack_norm.bind(challenge);
-            self.equalities.high_budget.bind(challenge);
-            self.equalities.signature_budget.bind(challenge);
+            self.equalities
+                .coefficient_norm
+                .round_mut()
+                .expect("active equality round")
+                .bind(challenge);
+            self.equalities
+                .slack_norm
+                .round_mut()
+                .expect("active equality round")
+                .bind(challenge);
+            self.equalities
+                .high_budget
+                .round_mut()
+                .expect("active equality round")
+                .bind(challenge);
+            self.equalities
+                .signature_budget
+                .round_mut()
+                .expect("active equality round")
+                .bind(challenge);
         }
         if previous >= self.coefficient_vars - 2 {
-            self.equalities.slack_reduction.bind(challenge);
+            self.equalities
+                .slack_reduction
+                .round_mut()
+                .expect("active equality round")
+                .bind(challenge);
         }
         let digit_handoff = if self.range.coefficient.is_compact() {
             self.range

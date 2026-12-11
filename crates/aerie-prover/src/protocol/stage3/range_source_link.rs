@@ -2,7 +2,7 @@
 
 use crate::error::AggregationError;
 use crate::protocol::kernels::range_source_kernel::{QuadraticGroup, QuadraticSource};
-use akita_algebra::split_eq::GruenSplitEq;
+use akita_algebra::{gruen_split_eq, GruenSplitEqPolynomial};
 use jolt_field::{Field, One, Ring, Zero};
 
 use crate::protocol::{
@@ -31,7 +31,7 @@ pub(super) struct DenseHandoff {
 
 pub(super) struct Prover<'a> {
     kernel: Option<QuadraticGroup<'a>>,
-    pub(super) equality: GruenSplitEq<E>,
+    pub(super) equality: GruenSplitEqPolynomial<E>,
     pub(super) claim: E,
     pub(super) scale: E,
 }
@@ -82,13 +82,13 @@ impl<'a> Provers<'a> {
         Ok(Self {
             coefficient: Prover {
                 kernel: Some(coefficient_kernel),
-                equality: GruenSplitEq::new(&stage2.point)?,
+                equality: gruen_split_eq(&stage2.point, None)?,
                 claim: coefficient_claim,
                 scale: E::one(),
             },
             budget: Prover {
                 kernel: Some(QuadraticGroup::new(budget_sources, row_rounds)?),
-                equality: GruenSplitEq::new(&stage2.point[coefficient_vars..])?,
+                equality: gruen_split_eq(&stage2.point[coefficient_vars..], None)?,
                 claim: budget_claim,
                 scale: E::one(),
             },
@@ -102,7 +102,7 @@ impl Prover<'_> {
     }
 
     pub(super) fn round_compact(&mut self) -> Result<[E; 3], AggregationError> {
-        let (first, second) = self.equality.remaining_eq_tables();
+        let (first, second) = (self.equality.e_in_current(), self.equality.e_out_current());
         let [linear, quadratic] = self
             .kernel
             .as_mut()
@@ -122,7 +122,7 @@ impl Prover<'_> {
         linear_factors: &[E],
         linear_offsets: &[i64],
     ) -> Result<([E; 3], [E; 2]), AggregationError> {
-        let (first, second) = self.equality.remaining_eq_tables();
+        let (first, second) = (self.equality.e_in_current(), self.equality.e_out_current());
         let (quadratic, linear) = self
             .kernel
             .as_mut()
@@ -147,7 +147,11 @@ impl Prover<'_> {
     /// Reconstruct the relation's transmitted coefficients from pair sums
     /// produced by the fused dense sweep.
     pub(super) fn dense_message(&self, [linear, quadratic]: [E; 2]) -> [E; 3] {
-        let tau = self.equality.current_tau();
+        let tau = self
+            .equality
+            .round()
+            .expect("active equality round")
+            .coordinate();
         let scalar = self.equality.current_scalar();
         let scalar = scalar * self.scale;
         let constant = self.claim - scalar * tau * (linear + quadratic);
@@ -182,13 +186,16 @@ impl Prover<'_> {
         challenge: E,
     ) -> Result<Option<DenseHandoff>, AggregationError> {
         self.claim = evaluate_compressed(message, self.claim, challenge);
-        self.equality.bind(challenge);
+        self.equality
+            .round_mut()
+            .expect("active equality round")
+            .bind(challenge);
         let kernel = self
             .kernel
             .as_mut()
             .ok_or_else(|| AggregationError::internal("range source is already dense"))?;
         let next_round_equality = (kernel.rounds_completed() == 2 && kernel.num_rounds() > 3)
-            .then(|| self.equality.remaining_eq_tables());
+            .then(|| (self.equality.e_in_current(), self.equality.e_out_current()));
         let first_dense_coefficients = kernel.bind_compact(challenge, next_round_equality)?;
         if kernel.is_compact_prefix() {
             return Ok(None);
@@ -208,7 +215,10 @@ impl Prover<'_> {
     /// appended; the fused engine advances the source table separately.
     pub(super) fn bind_metadata(&mut self, message: [E; 3], challenge: E) {
         self.claim = evaluate_compressed(message, self.claim, challenge);
-        self.equality.bind(challenge);
+        self.equality
+            .round_mut()
+            .expect("active equality round")
+            .bind(challenge);
     }
 
     pub(super) fn halve_inactive(&mut self) {
@@ -415,7 +425,10 @@ mod tests {
             let row_point = &point[coefficient_vars..];
             for row_round in 0..row_vars {
                 let claim = provers.budget.claim();
-                let (linear_first, linear_second) = provers.budget.equality.remaining_eq_tables();
+                let (linear_first, linear_second) = (
+                    provers.budget.equality.e_in_current(),
+                    provers.budget.equality.e_out_current(),
+                );
                 let (linear_first, linear_second) = (linear_first.to_vec(), linear_second.to_vec());
                 let (linear_first, linear_second) =
                     (linear_first.as_slice(), linear_second.as_slice());
@@ -569,7 +582,10 @@ mod tests {
                     let coefficients = handoff
                         .first_dense_coefficients
                         .expect("a dense round follows the third bind");
-                    let (equality_first, equality_second) = prover.equality.remaining_eq_tables();
+                    let (equality_first, equality_second) = (
+                        prover.equality.e_in_current(),
+                        prover.equality.e_out_current(),
+                    );
                     assert_eq!(
                         coefficients,
                         direct_dense_coefficients(
@@ -637,7 +653,10 @@ mod tests {
                 let scale = super::super::inverse_power_of_two(coefficient_vars);
                 for row_round in 0..row_vars {
                     let claim = provers.budget.claim();
-                    let (first, second) = provers.budget.equality.remaining_eq_tables();
+                    let (first, second) = (
+                        provers.budget.equality.e_in_current(),
+                        provers.budget.equality.e_out_current(),
+                    );
                     let (first, second) = (first.to_vec(), second.to_vec());
                     let (message, _) = provers
                         .budget

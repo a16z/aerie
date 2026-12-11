@@ -9,7 +9,7 @@
 use crate::error::AggregationError;
 use crate::protocol::kernels::product_kernel::ProductGroup;
 use crate::protocol::source_tables::CodedSource;
-use akita_algebra::split_eq::GruenSplitEq;
+use akita_algebra::{gruen_split_eq, GruenSplitEqPolynomial};
 use akita_error::AkitaError;
 use jolt_field::{Field as _, One as _, Ring as _, Zero as _};
 
@@ -19,7 +19,7 @@ use super::evaluate_compressed;
 
 pub(super) struct Prover<'a> {
     group: ProductGroup<'a>,
-    equality: GruenSplitEq<E>,
+    equality: GruenSplitEqPolynomial<E>,
     inactive: usize,
     inactive_scale: E,
     claim: E,
@@ -41,7 +41,7 @@ impl<'a> Prover<'a> {
     fn from_group(group: ProductGroup<'a>, tau: &[E], inactive: usize) -> Result<Self, AkitaError> {
         Ok(Self {
             group,
-            equality: GruenSplitEq::new(tau)?,
+            equality: gruen_split_eq(tau, None)?,
             inactive,
             inactive_scale: E::one(),
             claim: E::zero(),
@@ -53,12 +53,16 @@ impl<'a> Prover<'a> {
         if stage_round < self.inactive {
             return Ok([self.claim * self.half, E::zero(), E::zero()]);
         }
-        let (eq_low, eq_high) = self.equality.remaining_eq_tables();
+        let (eq_low, eq_high) = (self.equality.e_in_current(), self.equality.e_out_current());
         let [q1, q2] = self
             .group
             .round_coefficients(eq_low, eq_high)
             .map_err(AggregationError::backend)?;
-        let tau = self.equality.current_tau();
+        let tau = self
+            .equality
+            .round()
+            .expect("active equality round")
+            .coordinate();
         let prefix_scale = self.equality.current_scalar() * self.inactive_scale;
         let q0_scaled = self.claim - prefix_scale * tau * (q1 + q2);
         let linear = tau + tau - E::one();
@@ -84,7 +88,10 @@ impl<'a> Prover<'a> {
             .bind(challenge)
             .map_err(AggregationError::backend)?;
         self.claim = evaluate_compressed(message, self.claim, challenge);
-        self.equality.bind(challenge);
+        self.equality
+            .round_mut()
+            .expect("active equality round")
+            .bind(challenge);
         Ok(())
     }
 
@@ -127,8 +134,15 @@ mod tests {
             let claim = prover.claim;
             let scale = prover.inactive_scale;
             let scalar = prover.equality.current_scalar();
-            let tau = prover.equality.current_tau();
-            let (first, second) = prover.equality.remaining_eq_tables();
+            let tau = prover
+                .equality
+                .round()
+                .expect("active equality round")
+                .coordinate();
+            let (first, second) = (
+                prover.equality.e_in_current(),
+                prover.equality.e_out_current(),
+            );
             let equality_tables = (first.to_vec(), second.to_vec());
             let terminal = prover.terminal_pairs().unwrap();
             for _ in 0..2 {
@@ -143,9 +157,19 @@ mod tests {
                 assert_eq!(prover.claim, claim);
                 assert_eq!(prover.inactive_scale, scale);
                 assert_eq!(prover.equality.current_scalar(), scalar);
-                assert_eq!(prover.equality.current_tau(), tau);
                 assert_eq!(
-                    prover.equality.remaining_eq_tables(),
+                    prover
+                        .equality
+                        .round()
+                        .expect("active equality round")
+                        .coordinate(),
+                    tau
+                );
+                assert_eq!(
+                    (
+                        prover.equality.e_in_current(),
+                        prover.equality.e_out_current()
+                    ),
                     (equality_tables.0.as_slice(), equality_tables.1.as_slice())
                 );
                 assert_eq!(prover.terminal_pairs().unwrap(), terminal);

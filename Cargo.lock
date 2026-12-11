@@ -56,7 +56,6 @@ dependencies = [
  "akita-error",
  "akita-params",
  "akita-serialization",
- "akita-sumcheck",
  "akita-transcript",
  "akita-types",
  "akita-verifier",
@@ -172,7 +171,6 @@ dependencies = [
  "akita-planner",
  "akita-prover",
  "akita-serialization",
- "akita-sumcheck",
  "akita-transcript",
  "akita-types",
  "akita-verifier",
@@ -216,7 +214,7 @@ dependencies = [
 [[package]]
 name = "akita-algebra"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-error",
  "akita-serialization",
@@ -231,7 +229,7 @@ dependencies = [
 [[package]]
 name = "akita-challenges"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-error",
  "akita-transcript",
@@ -244,7 +242,7 @@ dependencies = [
 [[package]]
 name = "akita-config"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-challenges",
  "akita-error",
@@ -259,7 +257,7 @@ dependencies = [
 [[package]]
 name = "akita-constant-time"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "libc",
  "rayon",
@@ -269,7 +267,7 @@ dependencies = [
 [[package]]
 name = "akita-cpu-backend"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -278,7 +276,6 @@ dependencies = [
  "akita-params",
  "akita-prover",
  "akita-serialization",
- "akita-sumcheck",
  "akita-transcript",
  "akita-types",
  "jolt-field",
@@ -293,7 +290,7 @@ dependencies = [
 [[package]]
 name = "akita-error"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "jolt-zk",
  "thiserror",
@@ -302,16 +299,16 @@ dependencies = [
 [[package]]
 name = "akita-params"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
  "akita-error",
  "akita-projection",
  "akita-serialization",
- "akita-sumcheck",
  "akita-transcript",
  "jolt-field",
+ "jolt-sumcheck",
  "jolt-transcript",
  "serde",
  "sha3 0.12.0",
@@ -320,7 +317,7 @@ dependencies = [
 [[package]]
 name = "akita-pcs"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -342,7 +339,7 @@ dependencies = [
 [[package]]
 name = "akita-planner"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-challenges",
  "akita-config",
@@ -356,8 +353,9 @@ dependencies = [
 [[package]]
 name = "akita-projection"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
+ "akita-algebra",
  "akita-error",
  "jolt-field",
  "rayon",
@@ -368,7 +366,7 @@ dependencies = [
 [[package]]
 name = "akita-prover"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -376,7 +374,6 @@ dependencies = [
  "akita-error",
  "akita-params",
  "akita-serialization",
- "akita-sumcheck",
  "akita-transcript",
  "akita-types",
  "jolt-field",
@@ -390,7 +387,7 @@ dependencies = [
 [[package]]
 name = "akita-schedules"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-challenges",
  "akita-error",
@@ -404,7 +401,7 @@ dependencies = [
 [[package]]
 name = "akita-serialization"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "jolt-field",
  "jolt-poly",
@@ -414,7 +411,7 @@ dependencies = [
 [[package]]
 name = "akita-setup"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-config",
  "akita-cpu-backend",
@@ -429,7 +426,7 @@ dependencies = [
 [[package]]
 name = "akita-sis-estimator"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-params",
  "libm",
@@ -441,22 +438,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "akita-sumcheck"
-version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
-dependencies = [
- "akita-algebra",
- "akita-error",
- "akita-serialization",
- "akita-transcript",
- "jolt-field",
- "jolt-poly",
-]
-
-[[package]]
 name = "akita-transcript"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-error",
  "jolt-field",
@@ -469,17 +453,17 @@ dependencies = [
 [[package]]
 name = "akita-types"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
  "akita-error",
  "akita-params",
  "akita-serialization",
- "akita-sumcheck",
  "akita-transcript",
  "jolt-field",
  "jolt-poly",
+ "jolt-sumcheck",
  "jolt-transcript",
  "jolt-zk",
  "rand_core",
@@ -491,7 +475,7 @@ dependencies = [
 [[package]]
 name = "akita-verifier"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -499,7 +483,6 @@ dependencies = [
  "akita-error",
  "akita-params",
  "akita-serialization",
- "akita-sumcheck",
  "akita-transcript",
  "akita-types",
  "jolt-field",
@@ -514,7 +497,7 @@ dependencies = [
 [[package]]
 name = "akita-zk-common"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -525,6 +508,7 @@ dependencies = [
  "akita-serialization",
  "akita-types",
  "jolt-field",
+ "jolt-poly",
  "jolt-transcript",
  "jolt-zk",
  "rayon",
@@ -535,7 +519,7 @@ dependencies = [
 [[package]]
 name = "akita-zk-prover"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -562,7 +546,7 @@ dependencies = [
 [[package]]
 name = "akita-zk-verifier"
 version = "0.1.0"
-source = "git+https://github.com/LayerZero-Labs/akita.git?rev=f91d52d347e40b4f139e56144edab585321a6395#f91d52d347e40b4f139e56144edab585321a6395"
+source = "git+https://github.com/LayerZero-Labs/akita.git?rev=65f48afd2726a30e240ec23d2a0fa42ee90b90d2#65f48afd2726a30e240ec23d2a0fa42ee90b90d2"
 dependencies = [
  "akita-algebra",
  "akita-challenges",
@@ -576,6 +560,8 @@ dependencies = [
  "akita-verifier",
  "akita-zk-common",
  "jolt-field",
+ "jolt-poly",
+ "jolt-sumcheck",
  "jolt-transcript",
  "jolt-zk",
  "rayon",
@@ -924,7 +910,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 [[package]]
 name = "jolt-algebra"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "cc",
  "jolt-utils",
@@ -939,7 +925,7 @@ dependencies = [
 [[package]]
 name = "jolt-claim-expr"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "jolt-algebra",
  "serde",
@@ -949,7 +935,7 @@ dependencies = [
 [[package]]
 name = "jolt-field"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "jolt-algebra",
 ]
@@ -957,7 +943,7 @@ dependencies = [
 [[package]]
 name = "jolt-poly"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "jolt-field",
  "jolt-utils",
@@ -972,7 +958,7 @@ dependencies = [
 [[package]]
 name = "jolt-sumcheck"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "jolt-field",
  "jolt-poly",
@@ -985,7 +971,7 @@ dependencies = [
 [[package]]
 name = "jolt-transcript"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "blake2",
  "getrandom 0.4.4",
@@ -1000,7 +986,7 @@ dependencies = [
 [[package]]
 name = "jolt-utils"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "num-traits",
 ]
@@ -1008,7 +994,7 @@ dependencies = [
 [[package]]
 name = "jolt-zk"
 version = "0.1.0"
-source = "git+https://github.com/a16z/jolt?rev=aa6b9bd24272057680699bda07dbe7c2efd7ba0d#aa6b9bd24272057680699bda07dbe7c2efd7ba0d"
+source = "git+https://github.com/a16z/jolt?rev=e81e51a9a784528cafac5e177839c81c947fe582#e81e51a9a784528cafac5e177839c81c947fe582"
 dependencies = [
  "jolt-claim-expr",
  "jolt-field",

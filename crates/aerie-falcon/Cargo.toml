@@ -30,7 +30,6 @@ akita-error = { workspace = true }
 jolt-field = { workspace = true }
 akita-params = { workspace = true }
 akita-serialization = { workspace = true }
-akita-sumcheck = { workspace = true }
 akita-transcript = { workspace = true }
 akita-types = { workspace = true }
 akita-verifier = { workspace = true }

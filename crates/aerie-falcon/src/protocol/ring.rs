@@ -5,7 +5,6 @@
 //! at the stage-three point with the linear-time carry recurrence.
 
 use crate::substrate::OpeningField as E;
-use akita_sumcheck::reduce_signed_accum;
 use jolt_field::Unreduced;
 use jolt_field::Zero;
 
@@ -59,7 +58,7 @@ where
             (positive, negative)
         },
     );
-    reduce_signed_accum::<E>(positive, negative)
+    E::reduce_small_product(positive) - E::reduce_small_product(negative)
 }
 
 #[cfg(test)]

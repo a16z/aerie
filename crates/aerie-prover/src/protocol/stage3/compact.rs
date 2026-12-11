@@ -5,7 +5,6 @@
 //! half, avoiding a field multiplication for every expanded equality weight.
 
 use crate::substrate::OpeningField as E;
-use akita_sumcheck::reduce_signed_accum;
 use jolt_field::{One, Unreduced, Zero};
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -47,7 +46,8 @@ where
             }
         }
         std::array::from_fn(|lane| {
-            let inner = reduce_signed_accum::<E>(positive[lane], negative[lane]);
+            let inner =
+                E::reduce_small_product(positive[lane]) - E::reduce_small_product(negative[lane]);
             second[block].mul_unreduced(inner)
         })
     })

@@ -39,7 +39,6 @@ jolt-poly = { workspace = true }
 akita-params = { workspace = true }
 akita-pcs = { workspace = true }
 akita-serialization = { workspace = true }
-akita-sumcheck = { workspace = true }
 akita-transcript = { workspace = true }
 akita-types = { workspace = true }
 akita-verifier = { workspace = true }
