@@ -23,22 +23,6 @@ use aerie_falcon::substrate::FIELD_MODULUS;
 
 const GAUSSIAN_RADIUS: u64 = 18;
 const GAUSSIAN_ATTEMPTS: usize = 8192;
-// Exact outward dyadics from the projection checker.
-const M_Y: Fixed = Fixed([
-    0x1285_5972_0000_0000,
-    0x2a99_5a6f_591b_db23,
-    0xd2e0_f63b_9a87_44a4,
-    0x3fb4_8f3a_0241_932a,
-    0x0000_0000_0000_0001,
-]);
-const M_Z: Fixed = Fixed([
-    0x776b_61ff_0000_0000,
-    0x78bf_0c84_a957_057d,
-    0xed68_8384_e06b_8d42,
-    0x2216_045b_6f5c_cf9c,
-    0x0000_0000_0000_0001,
-]);
-
 /// Accepted projection prefix and the private state for its continuation.
 #[doc(hidden)]
 pub struct ProjectionAttempt<C> {
@@ -124,7 +108,7 @@ pub(crate) fn project_masked<C>(
             &v_y,
             profile.norm_shift_bound,
             profile.norm_sigma,
-            M_Y,
+            inverse_envelope(profile.norm_shift_bound, profile.norm_sigma),
             rng,
         ) else {
             continue;
@@ -135,7 +119,7 @@ pub(crate) fn project_masked<C>(
             &v_z,
             profile.residual_shift_bound,
             profile.residual_sigma,
-            M_Z,
+            inverse_envelope(profile.residual_shift_bound, profile.residual_sigma),
             rng,
         ) else {
             continue;
@@ -233,15 +217,30 @@ fn gaussian<const N: usize>(sigma: u64, rng: &mut (impl RngCore + Send)) -> Opti
     Some(output)
 }
 
+/// Lower bound on `1 / M` for the envelope `M = exp(T^2 / (2 sigma^2))`
+/// of a shift bound `T`. `exp_neg` is within `2^-238` of the exact value,
+/// and subtracting `2^-237` makes the result a lower bound, so the implied
+/// envelope is at least the exact one.
+fn inverse_envelope(bound: u64, sigma: u64) -> Fixed {
+    exp_neg(u128::from(bound).pow(2), 2 * u128::from(sigma).pow(2)).sub(Fixed([
+        1 << 19,
+        0,
+        0,
+        0,
+        0,
+    ]))
+}
+
 /// Rej2 probability `2 exp(A - |B|) / (M (1 + exp(-2 |B|)))`,
 /// with `A = ||v||^2 / (2 sigma^2)` and `B = <x, v> / sigma^2`.
+/// The caller passes `inverse`, a lower bound on `1 / M`.
 fn reject2<const N: usize>(
     mask: [i128; N],
     beta: i128,
     shift: &[i128; N],
     bound: u64,
     sigma: u64,
-    envelope: Fixed,
+    inverse: Fixed,
     rng: &mut impl RngCore,
 ) -> Option<[i128; N]> {
     let norm = squared_norm(shift, u128::from(bound).pow(2))?;
@@ -255,13 +254,13 @@ fn reject2<const N: usize>(
     let denominator = 2 * u128::from(sigma).pow(2);
     let twice_abs_dot = abs_dot.checked_mul(2)?;
     let cosh_part = Fixed::ONE.add(exp_neg(abs_dot.checked_mul(4)?, denominator));
-    let mut lhs = Fixed::uniform(rng).mul(envelope).mul(cosh_part);
+    let mut lhs = Fixed::uniform(rng).mul(cosh_part);
     let rhs = if twice_abs_dot >= norm {
         let exp = exp_neg(twice_abs_dot - norm, denominator);
-        exp.add(exp)
+        exp.add(exp).mul(inverse)
     } else {
         lhs = lhs.mul(exp_neg(norm - twice_abs_dot, denominator));
-        Fixed::ONE.add(Fixed::ONE)
+        Fixed::ONE.add(Fixed::ONE).mul(inverse)
     };
     // In the positive-exponent branch |A-B| <= bound²/(2 sigma²)
     // <= 2/9. The divisor implicit in this comparison is thus bounded
@@ -729,6 +728,120 @@ mod tests {
         }
     }
 
+    // The envelopes this branch replaced, exact outward dyadics for
+    // exp(2/9) and exp(1/8), the full-batch ratios T^2 / (2 sigma^2).
+    const FULL_M_Y: Fixed = Fixed([
+        0x1285_5972_0000_0000,
+        0x2a99_5a6f_591b_db23,
+        0xd2e0_f63b_9a87_44a4,
+        0x3fb4_8f3a_0241_932a,
+        0x0000_0000_0000_0001,
+    ]);
+    const FULL_M_Z: Fixed = Fixed([
+        0x776b_61ff_0000_0000,
+        0x78bf_0c84_a957_057d,
+        0xed68_8384_e06b_8d42,
+        0x2216_045b_6f5c_cf9c,
+        0x0000_0000_0000_0001,
+    ]);
+
+    fn as_big(value: Fixed) -> BigUint {
+        BigUint::from_bytes_le(value.0.map(u64::to_le_bytes).as_flattened())
+    }
+
+    #[test]
+    fn masked_inverse_envelope_is_outward_and_matches_full_batch() {
+        let one = BigUint::from(1_u8) << 256_usize;
+        for degree in [FalconDegree::Falcon512, FalconDegree::Falcon1024] {
+            let mut previous = None;
+            for log in 3..=16 {
+                let profile = BalancedProfile::new(degree, 1 << log).unwrap();
+                for (bound, sigma, full) in [
+                    (profile.norm_shift_bound, profile.norm_sigma, FULL_M_Y),
+                    (
+                        profile.residual_shift_bound,
+                        profile.residual_sigma,
+                        FULL_M_Z,
+                    ),
+                ] {
+                    let inverse = inverse_envelope(bound, sigma);
+                    // Outward: inverse <= exp(-T^2 / (2 sigma^2)), to Q320.
+                    let exact =
+                        exp_reference(u128::from(bound).pow(2), 2 * u128::from(sigma).pow(2));
+                    assert!(
+                        as_big(inverse) << 64_usize <= exact - (BigUint::from(1_u8) << 82_usize)
+                    );
+                    if log == 16 {
+                        // At the full batch the new envelope equals the old
+                        // constant to within 2^-200.
+                        let product = (as_big(full) * as_big(inverse)) >> 256_usize;
+                        let gap = if product > one {
+                            &product - &one
+                        } else {
+                            &one - &product
+                        };
+                        assert!(gap < BigUint::from(1_u8) << 56_usize);
+                    }
+                }
+                let pair = (profile.norm_shift_bound, profile.residual_shift_bound);
+                if let Some((y, z)) = previous {
+                    // Doubling the batch scales T by about sqrt(2).
+                    let grown = |t: u64| u128::from(t) * 1_414_214 / 1_000_000 + 2;
+                    assert!(pair.0 > y && u128::from(pair.0) <= grown(y));
+                    assert!(pair.1 > z && u128::from(pair.1) <= grown(z));
+                }
+                previous = Some(pair);
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "pcs-bench")]
+    #[ignore = "release acceptance-rate check"]
+    fn masked_acceptance_rate_matches_envelope() {
+        // Exact rejection sampling accepts with probability 1/M whatever
+        // the shift, so a worst-case shift on one axis suffices.
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(16)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            for log in [10, 13, 15, 16] {
+                let profile = BalancedProfile::new(FalconDegree::Falcon512, 1 << log).unwrap();
+                let trials: u32 = 20_000;
+                let mut rng = rand_core::OsRng;
+                let mut accepted = 0_u32;
+                for trial in 0..trials as usize {
+                    let y = gaussian::<NORM_ROWS>(profile.norm_sigma, &mut rng).unwrap();
+                    let z = gaussian::<RESIDUAL_ROWS>(profile.residual_sigma, &mut rng).unwrap();
+                    let mut vy = [0; NORM_ROWS];
+                    let mut vz = [0; RESIDUAL_ROWS];
+                    vy[trial % NORM_ROWS] = i128::from(profile.norm_shift_bound);
+                    vz[trial % RESIDUAL_ROWS] = i128::from(profile.residual_shift_bound);
+                    let sign = if trial % 2 == 0 { 1 } else { -1 };
+                    let ok = reject2(y, sign, &vy, profile.norm_shift_bound, profile.norm_sigma,
+                        inverse_envelope(profile.norm_shift_bound, profile.norm_sigma), &mut rng)
+                        .is_some()
+                        && reject2(z, -sign, &vz, profile.residual_shift_bound, profile.residual_sigma,
+                            inverse_envelope(profile.residual_shift_bound, profile.residual_sigma), &mut rng)
+                            .is_some();
+                    accepted += u32::from(ok);
+                }
+                let ratio = |t: u64, s: u64| (t as f64 / s as f64).powi(2) / 2.0;
+                let expected = (-ratio(profile.norm_shift_bound, profile.norm_sigma)
+                    - ratio(profile.residual_shift_bound, profile.residual_sigma))
+                .exp();
+                let rate = f64::from(accepted) / f64::from(trials);
+                eprintln!(
+                    "acceptance records=2^{log} rate={rate:.4} expected={expected:.4} expected_attempts={:.4}",
+                    1.0 / expected
+                );
+                let sd = (expected * (1.0 - expected) / f64::from(trials)).sqrt();
+                assert!((rate - expected).abs() < 5.0 * sd + 1e-4);
+            }
+        });
+    }
+
     #[test]
     fn masked_gaussian_accepts_the_last_uniform_word_at_probability_one() {
         let mut rng = GaussianWords::new(|bytes: &mut [u8]| bytes.fill(u8::MAX));
@@ -762,7 +875,7 @@ mod tests {
                     &vy,
                     profile.norm_shift_bound,
                     profile.norm_sigma,
-                    M_Y,
+                    inverse_envelope(profile.norm_shift_bound, profile.norm_sigma),
                     &mut rng,
                 ));
                 std::hint::black_box(reject2(
@@ -771,7 +884,7 @@ mod tests {
                     &vz,
                     profile.residual_shift_bound,
                     profile.residual_sigma,
-                    M_Z,
+                    inverse_envelope(profile.residual_shift_bound, profile.residual_sigma),
                     &mut rng,
                 ));
             }

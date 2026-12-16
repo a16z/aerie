@@ -38,6 +38,19 @@ pub const MAX_ATTEMPTS: usize = 128;
 const PROFILE_LABEL: &[u8] = b"aerie/falcon/zk/v1/projection/balanced/row-stream-v1";
 const CORE_LABEL: &[u8] = b"aerie/falcon/zk/v1/projection/balanced/core";
 
+/// Padded record count at which the full shift bounds are certified.
+pub const SHIFT_BOUND_RECORDS: usize = 1 << 16;
+
+/// Least integer `t` with `t^2 >= bound^2 records / SHIFT_BOUND_RECORDS`.
+fn scaled_shift_bound(bound: u64, records: usize) -> u64 {
+    assert!(records <= SHIFT_BOUND_RECORDS);
+    let full = u128::from(bound).pow(2) * records as u128;
+    let square = full.div_ceil(SHIFT_BOUND_RECORDS as u128);
+    let root = square.isqrt();
+    let root = if root * root < square { root + 1 } else { root };
+    u64::try_from(root).expect("scaled shift bound fits u64")
+}
+
 /// Fixed parameters for any supported padded batch of the selected degree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BalancedProfile {
@@ -81,8 +94,8 @@ impl BalancedProfile {
         let [n2, n3, n4] = high_radices(geometry.rest_bits, max_norm_bits);
         let [z2, z3] = high_radices(geometry.rest_bits, max_residual_bits);
         let (
-            norm_shift_bound,
-            residual_shift_bound,
+            full_norm_shift_bound,
+            full_residual_shift_bound,
             norm_sigma,
             residual_sigma,
             norm_cap,
@@ -108,6 +121,14 @@ impl BalancedProfile {
                 1_146,
             ),
         };
+        // The shift bounds are 2^-133 moment bounds on the honest projections
+        // of a full batch of SHIFT_BOUND_RECORDS records. Both moment bounds
+        // are linear in the source energy bound, which is linear in the
+        // padded record count. Hence T^2 N / SHIFT_BOUND_RECORDS bounds a
+        // batch of N padded records with the same probability. The widths,
+        // cap and box stay those of the full batch.
+        let norm_shift_bound = scaled_shift_bound(full_norm_shift_bound, geometry.records);
+        let residual_shift_bound = scaled_shift_bound(full_residual_shift_bound, geometry.records);
         Ok(Self {
             norm_radices: [4096, n2, n3, n4],
             residual_radices: [2048, z2, z3],
