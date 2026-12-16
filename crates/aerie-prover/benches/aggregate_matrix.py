@@ -1,4 +1,8 @@
-"""Run on macpro. Use the shared Cargo lock when building the executable."""
+"""Run the clear and zero-knowledge aggregate benchmark cases on macOS.
+
+Each case runs the ignored test `full_aggregate_case` under `/usr/bin/time -l`,
+writes one log per case, and stops the case at 50 GiB of resident memory.
+"""
 
 import argparse
 import json

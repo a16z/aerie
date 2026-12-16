@@ -5,7 +5,7 @@ proof. It is built on the [Akita](https://eprint.iacr.org/2026/1983)
 lattice polynomial commitment scheme.
 
 This development branch uses Akita protocol epoch 6 at
-[`06bab3c11ecf760822b8705377be315903ec17d0`](https://github.com/LayerZero-Labs/akita/commit/06bab3c11ecf760822b8705377be315903ec17d0),
+[`4005333a415da64b7cce31807740a6225d0be94c`](https://github.com/LayerZero-Labs/akita/commit/4005333a415da64b7cce31807740a6225d0be94c),
 as pinned in [Cargo.toml](Cargo.toml). It builds with Rust 1.99.1.
 
 Each signature in a batch keeps its own public key, salt and message. One
@@ -36,8 +36,12 @@ carries one 40-byte salt expanded per record for binding. The verifier computes
 `HashToPoint` itself; hashing is not proved inside the proof. The full statement is in
 [`specs/falcon.md`](specs/falcon.md).
 
-Signatures are never sent to the verifier. Witness omission does not establish
-zero knowledge; zero knowledge is not claimed.
+Signatures are never sent to the verifier. Leaving out the witness does not by
+itself establish zero knowledge, and proofs from `prove_aggregate` are not
+zero knowledge. `prove_aggregate_zk` and `verify_aggregate_zk` produce and
+check a zero-knowledge aggregate that opens Akita's commitment with Whiteout,
+Akita's zero-knowledge opening. The Whiteout paper describes this aggregate;
+this repository has no specification of it yet.
 
 Aerie supports Falcon v1.2 padded signature format with key-prefixed message
 framing (raw mode, empty context), as implemented by fn-dsa 0.3.0. The
@@ -68,7 +72,7 @@ build test and benchmark batches; their keys are not production key material.
 
 ## Build and test
 
-Aerie requires Rust 1.95.
+Aerie requires Rust 1.99.1, as pinned in [rust-toolchain.toml](rust-toolchain.toml).
 
 ```sh
 cargo test --workspace --locked --profile ci

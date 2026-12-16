@@ -72,4 +72,5 @@ prover kernels.
 
 The verifier receives public keys and messages and derives HashToPoint
 targets from the public salts in the proof. Raw private witnesses are not
-sent. Zero knowledge is not required or claimed.
+sent. The clear aggregate does not claim zero knowledge. The zero-knowledge
+aggregate (`prove_aggregate_zk`) has no specification here yet.
