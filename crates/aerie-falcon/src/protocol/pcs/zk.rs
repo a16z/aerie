@@ -30,7 +30,8 @@ use crate::substrate::{BaseField, OpeningField};
 use crate::AggregationError as Error;
 
 pub const CHUNKING: ChunkedWitnessCfg = ChunkedWitnessCfg::default_non_chunked();
-const RESIDUAL_DIM: usize = 128;
+const CUT_LEVEL: u32 = 2;
+const RESIDUAL_DIM: usize = 256;
 const RESPONSE_DIGITS: u32 = 7;
 const CLAIMS: usize = 9;
 
@@ -65,19 +66,20 @@ pub fn aggregate_opening_config(
     degree: FalconDegree,
     records: usize,
 ) -> Result<AkitaZkConfig, AkitaError> {
-    let cut = match (degree, records) {
-        // Falcon-512 at 1024 and Falcon-1024 at 512 share a physical opening key.
-        (FalconDegree::Falcon512, 1..=1024) | (FalconDegree::Falcon1024, 1..=512) => 3,
-        (FalconDegree::Falcon512, 1025..=4096) | (FalconDegree::Falcon1024, 513..=4096) => 4,
-        (FalconDegree::Falcon512, 4097..=32768) | (FalconDegree::Falcon1024, 4097..=65536) => 5,
-        (FalconDegree::Falcon512, 32769..=65536) => 6,
-        _ => {
-            return Err(AkitaError::UnsupportedSchedule(
-                "unsupported Falcon ZK batch".into(),
-            ))
+    // Among cut levels 2 to 7 and residual dimensions 128 and 256, cut level 2
+    // with dimension 256 gives the smallest Falcon-512 aggregate at every batch
+    // size from 2^10 to 2^16. Falcon-1024 uses the same configuration because
+    // some batches of the two degrees share an opening key (512 Falcon-1024
+    // records and 1,024 Falcon-512 records, for example). Falcon-1024 has not
+    // been timed at cut level 2.
+    match (degree, records) {
+        (FalconDegree::Falcon512 | FalconDegree::Falcon1024, 1..=65536) => {
+            AkitaZkConfig::new(CUT_LEVEL, RESPONSE_DIGITS, RESIDUAL_DIM)
         }
-    };
-    AkitaZkConfig::new(cut, RESPONSE_DIGITS, RESIDUAL_DIM)
+        _ => Err(AkitaError::UnsupportedSchedule(
+            "unsupported Falcon ZK batch".into(),
+        )),
+    }
 }
 
 #[must_use]

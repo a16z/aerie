@@ -604,7 +604,7 @@ mod tests {
             let degree = FalconDegree::Falcon512;
             let manifest = CommitmentManifest::for_batch_of(degree, 16).unwrap();
             let producer = ZkOpeningSchedule::from_config(AkitaZkConfig::new(3, 7, 256).unwrap());
-            for (cut, digits, dim) in [(3, 8, 128), (4, 7, 128), (3, 7, 256)] {
+            for (cut, digits, dim) in [(2, 8, 256), (3, 7, 256), (2, 7, 128)] {
                 let opening =
                     ZkOpeningSchedule::from_config(AkitaZkConfig::new(cut, digits, dim).unwrap());
                 let groups = GroupedProver::<MainSource, BudgetSource>::plan(
