@@ -5,6 +5,7 @@
 //! This module owns the unchanged projection profile, core derivation,
 //! forward maps, predicates, and the Rice wire codec.
 
+pub mod balanced;
 mod codec;
 #[doc(hidden)]
 pub mod cores;

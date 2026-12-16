@@ -15,7 +15,7 @@ import math
 from fractions import Fraction
 from pathlib import Path
 
-from falcon_pcs_ledger import CatalogAuditError, print_current_metrics
+from falcon_pcs_ledger import CatalogAuditError, print_wire_v1_metrics
 
 N_DEG = 512
 LOG_N = 9
@@ -127,9 +127,9 @@ print(f"  charged rational upper bound: 2^{lg(EPS_PROJ):.4f}")
 print("  charged once per transcript; certificate covers N* <= 2^16")
 print("\nFour-group PCS/catalog and conditional extraction terms")
 try:
-    print_current_metrics(512, BATCH_LOGS)
+    print_wire_v1_metrics(512, BATCH_LOGS)
 except CatalogAuditError as error:
-    require("current native four-group catalog report passes shape and audit checks",
+    require("frozen wire-v1 four-group catalog report passes shape and audit checks",
             False, str(error))
 
 if FAILURES:

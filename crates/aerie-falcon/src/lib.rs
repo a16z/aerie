@@ -5,9 +5,9 @@
 //! Original `r || m` framing is unsupported; compatibility with all v1.2
 //! signers or final FIPS 206 is not claimed.
 //!
-//! Wire version 1 is frozen: incompatible transcript or encoding changes
-//! require a new wire version. Proof interchange requires the same pinned
-//! implementation and profile. Neither parameter set has passed the production
+//! Wire version 2 uses Akita epoch 6 and the Jolt/Spongefish PIOP transcript.
+//! Proof interchange requires the same pinned implementation and profile.
+//! Neither parameter set has passed the production
 //! acceptance criteria of `specs/release-policy.md`.
 //!
 //! One wire version and one root transcript domain cover both standardized
@@ -59,10 +59,10 @@ pub use substrate::{BaseField, OpeningField};
 
 /// Falcon aggregation wire version developed by this crate, shared by both
 /// parameter sets.
-pub const WIRE_VERSION: u16 = 1;
-/// Root Fiat Shamir domain for Falcon wire version 1, shared by both
+pub const WIRE_VERSION: u16 = 2;
+/// Root Fiat Shamir domain for Falcon wire version 2, shared by both
 /// parameter sets.
-pub const PROTOCOL_DOMAIN: &[u8] = b"aerie/falcon/v1";
+pub const PROTOCOL_DOMAIN: &[u8] = b"aerie/falcon/v2";
 
 /// Release status of a protocol version.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -71,9 +71,8 @@ pub enum Stability {
     Stable,
 }
 
-/// Wire version 1 is frozen. Proof interchange requires the same pinned
-/// implementation and profile.
-pub const PROTOCOL_STABILITY: Stability = Stability::Stable;
+/// Wire version 2 is under development.
+pub const PROTOCOL_STABILITY: Stability = Stability::Development;
 
 #[cfg(test)]
 mod tests {
@@ -81,8 +80,8 @@ mod tests {
     use crate::protocol::FalconDegree;
 
     #[test]
-    fn wire_version_1_is_stable() {
-        assert_eq!(WIRE_VERSION, 1);
+    fn wire_version_2_is_development() {
+        assert_eq!(WIRE_VERSION, 2);
         assert_eq!(
             FalconDegree::Falcon512.identity_bytes()[..2],
             WIRE_VERSION.to_le_bytes()
@@ -91,7 +90,7 @@ mod tests {
             FalconDegree::Falcon1024.identity_bytes()[..2],
             WIRE_VERSION.to_le_bytes()
         );
-        assert_eq!(PROTOCOL_DOMAIN, b"aerie/falcon/v1");
-        assert_eq!(PROTOCOL_STABILITY, Stability::Stable);
+        assert_eq!(PROTOCOL_DOMAIN, b"aerie/falcon/v2");
+        assert_eq!(PROTOCOL_STABILITY, Stability::Development);
     }
 }

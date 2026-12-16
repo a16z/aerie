@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .expect("build deterministic honest vector");
             let setup =
                 FalconAggregateSetup::<$params>::new(1).expect("build minimum-record setup");
-            for (mode, suffix) in [(SaltMode::PerRecord, "v1p"), (SaltMode::Common, "v1c")] {
+            for (mode, suffix) in [(SaltMode::PerRecord, "v2p"), (SaltMode::Common, "v2c")] {
                 let proof = prove_aggregate_with_mode(&setup, &statement, &witness, mode)
                     .expect("prove fuzz seed");
                 verify_aggregate(setup.verifier(), &statement, &proof).expect("verify fuzz seed");

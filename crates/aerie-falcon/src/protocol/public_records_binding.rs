@@ -355,7 +355,10 @@ mod tests {
             let mut transcript = VerifierProtocolTranscript::new(&manifest, &record, &[]).unwrap();
             for group in manifest.groups() {
                 transcript
-                    .absorb_group_commitment(group.role, &[0; 128])
+                    .absorb_group_commitment(
+                        group.role,
+                        &[0; akita_params::COMPRESSION_TARGET_BYTES],
+                    )
                     .unwrap();
             }
             transcript.derive_projection_seed().unwrap()

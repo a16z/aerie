@@ -93,7 +93,9 @@ fn copy_centered_key_row<P: FalconParams>(
 ) {
     debug_assert_eq!(row.len(), P::DEGREE);
     for (destination, block) in row
-        .chunks_exact_mut(4)
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
         .zip(public_key.centered_coefficient_blocks())
     {
         destination.copy_from_slice(&block);
@@ -173,7 +175,11 @@ pub fn verify_aggregate_impl<P: AggregationParams>(
         decode_ns,
         // The header's parameter-set byte must name `P`; the decoder checks
         // it before parsing anything after it.
-        wire::decode_pcs_proof(P::DEGREE_ID, proof)?
+        wire::decode_pcs_proof_with_counts(
+            P::DEGREE_ID,
+            proof,
+            Some(&verifier_setup.commitment_counts()?)
+        )?
     );
     debug_assert_eq!(decoded.records, records);
     let mut hashed_keys_ns = 0;

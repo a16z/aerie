@@ -7,7 +7,7 @@
 name = "aerie-falcon-native-fuzz"
 version = "0.0.0"
 edition = "2021"
-rust-version = "1.95"
+rust-version = "1.99.1"
 license = "MIT OR Apache-2.0"
 authors = ["a16z and LayerZero Labs"]
 repository = "https://github.com/a16z/aerie"

@@ -5,7 +5,7 @@
 //! ```text
 //! stream(core, row) = cSHAKE256(prefix(core) || LE64(row), N="", S="aerie/falcon/v1/projection")
 //! prefix(core)      = "aerie/falcon/v1/projection/core-v1"
-//!                     || LE16(WIRE_VERSION = 1) || U8(log2 n)
+//!                     || LE16(WIRE_VERSION) || U8(log2 n)
 //!                     || LE64(N_sig) || LE64(N_sig*)
 //!                     || U8(leg) || U8(group) || U8(layer)
 //!                     || LE64(rows) || LE64(columns)
@@ -161,11 +161,21 @@ pub(crate) fn core_xof_prefix(
     cols: usize,
     radices: &[usize],
 ) -> Vec<u8> {
+    indexed_core_prefix(CORE_XOF_LABEL, context, id, rows, cols, radices)
+}
+
+pub(super) fn indexed_core_prefix(
+    label: &[u8],
+    context: &CoreContext<'_>,
+    id: CoreId,
+    rows: usize,
+    cols: usize,
+    radices: &[usize],
+) -> Vec<u8> {
     let le64 =
         |out: &mut Vec<u8>, value: usize| out.extend_from_slice(&(value as u64).to_le_bytes());
-    let mut prefix =
-        Vec::with_capacity(CORE_XOF_LABEL.len() + 64 + 8 * radices.len() + context.seed.len());
-    prefix.extend_from_slice(CORE_XOF_LABEL);
+    let mut prefix = Vec::with_capacity(label.len() + 64 + 8 * radices.len() + context.seed.len());
+    prefix.extend_from_slice(label);
     prefix.extend_from_slice(&context.degree.identity_bytes());
     le64(&mut prefix, context.live_rows);
     le64(&mut prefix, context.records);
@@ -258,17 +268,34 @@ pub(crate) fn fill_core_rows(
             core.squeeze_forks(&suffixes, |row, block| {
                 let start = filled[row];
                 let end = cols.min(start + 4 * block.len());
-                let mut quads = out[row * cols + start..row * cols + end].chunks_exact_mut(4);
-                for (quad, &byte) in (&mut quads).zip(block) {
+                let (quads, tail) = out[row * cols + start..row * cols + end].as_chunks_mut::<4>();
+                for (quad, &byte) in quads.iter_mut().zip(block) {
                     quad.copy_from_slice(&TERNARY_QUADS[usize::from(byte)]);
                 }
-                let tail = quads.into_remainder();
                 if !tail.is_empty() {
                     let byte = block[(end - start) / 4];
                     tail.copy_from_slice(&TERNARY_QUADS[usize::from(byte)][..tail.len()]);
                 }
                 filled[row] = end;
                 end < cols
+            });
+        }
+        CoreDistribution::UniformSymmetric { bound: 4 } => {
+            core.squeeze_forks(&suffixes, |row, block| {
+                let dest = &mut out[row * cols..][..cols];
+                let cursor = &mut filled[row];
+                for &byte in block {
+                    for nibble in [byte & 15, byte >> 4] {
+                        if nibble < 9 {
+                            dest[*cursor] = nibble as i8 - 4;
+                            *cursor += 1;
+                            if *cursor == cols {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                true
             });
         }
         CoreDistribution::UniformSymmetric { bound } => {
@@ -308,26 +335,33 @@ struct CoreSpec<'r> {
 
 fn derive_core(context: &CoreContext<'_>, spec: &CoreSpec<'_>) -> Core {
     let prefix = core_xof_prefix(context, spec.id, spec.rows, spec.cols, spec.radices);
-    let mut entries = vec![0_i8; spec.rows * spec.cols];
-    let stream = core_stream(&prefix);
+    derive_rows(
+        &core_stream(&prefix),
+        spec.rows,
+        spec.cols,
+        spec.distribution,
+    )
+}
+
+pub(super) fn derive_rows(
+    stream: &CShake256,
+    rows: usize,
+    cols: usize,
+    distribution: CoreDistribution,
+) -> Core {
+    let mut entries = vec![0_i8; rows * cols];
     #[cfg(feature = "parallel")]
     entries
-        .par_chunks_mut(PARALLEL_CORE_ROWS * spec.cols)
+        .par_chunks_mut(PARALLEL_CORE_ROWS * cols)
         .enumerate()
         .for_each(|(chunk, out)| {
-            fill_core_rows(
-                &stream,
-                chunk * PARALLEL_CORE_ROWS,
-                spec.distribution,
-                spec.cols,
-                out,
-            );
+            fill_core_rows(stream, chunk * PARALLEL_CORE_ROWS, distribution, cols, out);
         });
     #[cfg(not(feature = "parallel"))]
-    fill_core_rows(&stream, 0, spec.distribution, spec.cols, &mut entries);
+    fill_core_rows(stream, 0, distribution, cols, &mut entries);
     Core {
-        rows: spec.rows,
-        cols: spec.cols,
+        rows,
+        cols,
         entries,
     }
 }

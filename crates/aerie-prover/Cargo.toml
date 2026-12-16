@@ -13,6 +13,7 @@ description = "Proving API for Aerie Falcon signature aggregation."
 [features]
 default = ["parallel"]
 internals = ["aerie-falcon/internals"]
+pcs-bench = ["parallel", "dep:postcard", "dep:serde"]
 honest-vectors = ["aerie-falcon-witness/honest-vectors"]
 parallel = [
   "dep:rayon",
@@ -20,6 +21,8 @@ parallel = [
   "aerie-falcon-witness/parallel",
   "akita-pcs/parallel",
   "akita-verifier/parallel",
+  "akita-zk-prover/parallel",
+  "akita-zk-verifier/parallel",
   "jolt-field/parallel",
 ]
 
@@ -36,16 +39,32 @@ jolt-poly = { workspace = true }
 akita-params = { workspace = true }
 akita-pcs = { workspace = true }
 akita-serialization = { workspace = true }
-akita-sumcheck = { workspace = true }
 akita-transcript = { workspace = true }
 akita-types = { workspace = true }
 akita-verifier = { workspace = true }
+akita-prover = { workspace = true }
+jolt-zk = { workspace = true }
+akita-zk-common = { workspace = true }
+akita-zk-prover = { workspace = true }
+akita-zk-verifier = { workspace = true }
+rand_core = { workspace = true }
+num-bigint = "0.5.1"
 tracing = { workspace = true }
 shake = { workspace = true }
-spongefish = { workspace = true }
+jolt-transcript = { workspace = true, features = [
+  "prover-entropy",
+  "prover-grinding",
+] }
+spongefish = { workspace = true, features = ["yolocrypto"] }
 rayon = { workspace = true, optional = true }
 
+postcard = { version = "1", default-features = false, features = [
+  "alloc",
+], optional = true }
+serde = { workspace = true, optional = true }
+
 [dev-dependencies]
+akita-planner = { workspace = true }
 aerie-falcon = { workspace = true, features = ["internals"] }
 # Test builds honor AERIE_SIMD_BACKEND so CI can pin each kernel variant.
 aerie-simd = { workspace = true, features = ["backend-override"] }

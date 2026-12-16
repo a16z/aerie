@@ -9,7 +9,6 @@ use akita_algebra::{
     },
     CrtNttParamSet, CyclotomicCrtNtt,
 };
-use akita_sumcheck::reduce_signed_accum;
 use jolt_field::{One, Ring, Unreduced, Zero};
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -67,10 +66,9 @@ impl Round0Accumulator {
 
     fn finish(self, row_scale: E) -> [Product; 3] {
         std::array::from_fn(|lane| {
-            row_scale.mul_unreduced(reduce_signed_accum::<E>(
-                self.positive[lane],
-                self.negative[lane],
-            ))
+            let inner = E::reduce_small_product(self.positive[lane])
+                - E::reduce_small_product(self.negative[lane]);
+            row_scale.mul_unreduced(inner)
         })
     }
 }

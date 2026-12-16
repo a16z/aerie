@@ -8,7 +8,7 @@ Keep the relevant [specifications](specs/README.md) consistent with the code.
 ## Setup and checks
 
 Install Rust through rustup. [rust-toolchain.toml](rust-toolchain.toml) selects
-Rust 1.95 with rustfmt and Clippy. Python 3 runs the specification and repository
+Rust 1.99.1 with rustfmt and Clippy. Python 3 runs the specification and repository
 script checks without third-party packages. Run commands from the repository root.
 
 ```sh

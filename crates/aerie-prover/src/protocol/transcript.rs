@@ -4,16 +4,17 @@ use crate::protocol::{
     manifest::{CommitmentManifest, GroupRole},
 };
 use crate::substrate::OpeningField;
+use aerie_falcon::protocol::pcs::COMPRESSED_COMMITMENT_COEFFICIENTS;
+
 pub use aerie_falcon::protocol::transcript::*;
-use akita_transcript::{
-    prover_context, search_grinding_nonce, NonceAtom, ProtocolContextRecord, ProverChannel,
-    TranscriptSponge,
-};
-use spongefish::{DomainSeparator, DuplexSpongeInterface, WithoutInstance};
+use akita_transcript::{ProverChannel, TranscriptSponge};
+use jolt_transcript::{prover_transcript, ProverTranscript, Transcript};
+use spongefish::DuplexSpongeInterface;
+
 struct NativeProver(ProverChannel);
 impl NativeState for NativeProver {
     fn public_message(&mut self, bytes: &[u8]) {
-        self.0.public_message(bytes);
+        self.0.append_bytes(bytes);
     }
 
     fn sponge_clone(&self) -> TranscriptSponge {
@@ -24,27 +25,10 @@ impl NativeState for NativeProver {
         self.0.duplex_sponge_state.squeeze(bytes);
     }
 
-    fn acquire_work_nonce(
-        &mut self,
-        difficulty: u8,
-        nonce_bits: u8,
-        _nonce_limit: u64,
-    ) -> Result<(NonceAtom, Option<[u8; 32]>), TranscriptOrderError> {
-        let (nonce, preview) = search_grinding_nonce(&self.0, difficulty, nonce_bits)
-            .ok_or(TranscriptOrderError::WorkSearch { difficulty })?;
-        Ok((NonceAtom::new(nonce), Some(preview)))
-    }
-
-    fn work_context(&mut self, record: ProtocolContextRecord) {
-        prover_context(&mut self.0, record);
-    }
-
-    fn emit_work_nonce(&mut self, nonce: NonceAtom) {
-        self.0.prover_message(&nonce);
-    }
-
-    fn check_work_eof(&self) -> Result<(), TranscriptOrderError> {
-        Ok(())
+    fn apply_work(&mut self, difficulty: u8) -> Result<(), TranscriptOrderError> {
+        self.0
+            .grind(u32::from(difficulty))
+            .map_err(|_| TranscriptOrderError::WorkSearch { difficulty })
     }
 }
 
@@ -79,12 +63,7 @@ impl ProtocolTranscript {
         registry_record: &[u8; INSTANCE_BYTES],
     ) -> Result<Self, TranscriptOrderError> {
         let digest = crate::protocol::instance::digest(INSTANCE_LABEL.as_bytes(), record);
-        let session = LengthPrefixedBytes(crate::PROTOCOL_DOMAIN);
-        let instance = LengthPrefixedBytes(&digest);
-        let domain = DomainSeparator::<WithoutInstance>::new(PIOP_PROTOCOL_TAG)
-            .session(session)
-            .instance(&instance);
-        let state = domain.to_prover(TranscriptSponge::default());
+        let state = prover_transcript(&PIOP_PROTOCOL_TAG, &digest);
         Ok(Self {
             core: TranscriptCore::new(manifest, record, registry_record, NativeProver(state))?,
         })
@@ -96,8 +75,12 @@ impl ProtocolTranscript {
         role: GroupRole,
         payload: &[u8],
     ) -> Result<(), TranscriptOrderError> {
-        self.core
-            .absorb(PROOF_KIND, commitment_site(role), 16, payload)
+        self.core.absorb(
+            PROOF_KIND,
+            commitment_site(role),
+            COMPRESSED_COMMITMENT_COEFFICIENTS,
+            payload,
+        )
     }
 
     /// Sample the 32-byte clear-projection seed after all four commitments.
@@ -119,8 +102,7 @@ impl ProtocolTranscript {
 
     /// Confirm that every registry event, including the PCS export, ran.
     pub fn ensure_complete(&self) -> Result<(), TranscriptOrderError> {
-        self.core.ensure_complete()?;
-        self.core.state().check_work_eof()
+        self.core.ensure_complete()
     }
 
     /// Return the inline canonical PIOP work argument bytes.
@@ -163,12 +145,10 @@ mod tests {
     use super::*;
     use crate::protocol::{projection::ProjectionOutputs, stage::StageShapes, FalconDegree};
     use crate::substrate::BaseField;
-    use akita_transcript::{
-        commit_grinding_nonce, grinding_predicate_accepts, GRINDING_NONCE_SLACK_BITS,
-    };
+    use akita_transcript::{NonceAtom, GRINDING_NONCE_SLACK_BITS};
     use jolt_field::Ring as _;
-    use spongefish::{Encoding, NargDeserialize};
-    use std::num::NonZeroU8;
+    use jolt_transcript::verifier_transcript;
+    use spongefish::NargReader;
 
     fn suffix<T: PioTranscript>(transcript: &mut T, degree: FalconDegree, records: usize) {
         let outputs = ProjectionOutputs {
@@ -269,8 +249,10 @@ mod tests {
             GroupRole::S2Sources,
             GroupRole::Budget,
         ] {
-            let payload =
-                encode_extensions(&[OpeningField::from_u64(u64::from(role.transcript_id())); 8]);
+            let payload = encode_extensions(
+                &[OpeningField::from_u64(u64::from(role.transcript_id()));
+                    COMPRESSED_COMMITMENT_COEFFICIENTS / 2],
+            );
             prover.absorb_group_commitment(role, &payload).unwrap();
         }
         prover.derive_projection_seed().unwrap();
@@ -289,8 +271,10 @@ mod tests {
             GroupRole::S2Sources,
             GroupRole::Budget,
         ] {
-            let payload =
-                encode_extensions(&[OpeningField::from_u64(u64::from(role.transcript_id())); 8]);
+            let payload = encode_extensions(
+                &[OpeningField::from_u64(u64::from(role.transcript_id()));
+                    COMPRESSED_COMMITMENT_COEFFICIENTS / 2],
+            );
             verifier.absorb_group_commitment(role, &payload).unwrap();
         }
         verifier.derive_projection_seed().unwrap();
@@ -301,34 +285,15 @@ mod tests {
     fn found_nonce_satisfies_the_predicate_and_a_flipped_byte_rejects() {
         let difficulty = 4_u8;
         let nonce_bits = difficulty + GRINDING_NONCE_SLACK_BITS;
-        let session = LengthPrefixedBytes(b"aerie/falcon/test");
-        let instance = LengthPrefixedBytes(b"grinding-transition");
-        let domain = DomainSeparator::<WithoutInstance>::new(PIOP_PROTOCOL_TAG)
-            .session(session)
-            .instance(&instance);
-        let mut prover = domain.to_prover(TranscriptSponge::default());
+        let statement = *b"grinding-transition";
+        let mut prover = NativeProver(prover_transcript(&PIOP_PROTOCOL_TAG, &statement));
         prover.public_message(b"test work prefix");
-        let (nonce, predicate) =
-            search_grinding_nonce(&prover, difficulty, nonce_bits).expect("bounded work search");
-        assert!(grinding_predicate_accepts(
-            &predicate,
-            NonZeroU8::new(difficulty).unwrap()
-        ));
-        let (nonce_record, predicate_record) = work_context_records(difficulty, nonce_bits);
-        assert_eq!(
-            commit_grinding_nonce(&mut prover, nonce_record, nonce, predicate_record),
-            predicate
-        );
-        let work = prover.narg_string().to_vec();
+        prover.apply_work(difficulty).expect("bounded work search");
+        let work = prover.0.narg_string().to_vec();
 
         let check = |work: &[u8]| {
-            let session = LengthPrefixedBytes(b"aerie/falcon/test");
-            let instance = LengthPrefixedBytes(b"grinding-transition");
-            let domain = DomainSeparator::<WithoutInstance>::new(PIOP_PROTOCOL_TAG)
-                .session(session)
-                .instance(&instance);
             let mut verifier = NativeVerifier::from_state(
-                domain.to_verifier(TranscriptSponge::default(), &[]),
+                verifier_transcript(&PIOP_PROTOCOL_TAG, &statement, &[]),
                 work,
             );
             verifier.public_message(b"test work prefix");
@@ -336,10 +301,7 @@ mod tests {
             verifier.check_work_eof()
         };
         check(&work).expect("found nonce verifies");
-        let out_of_range = NonceAtom::new(1_u32 << nonce_bits)
-            .encode()
-            .as_ref()
-            .to_vec();
+        let out_of_range = NonceAtom::new(1_u32 << nonce_bits).wire().as_ref().to_vec();
         let mut trailing = work.clone();
         trailing.push(0);
         for malformed in [
@@ -357,11 +319,11 @@ mod tests {
             for bit in 0..7 {
                 let mut changed = work.clone();
                 changed[index] ^= 1 << bit;
-                let mut cursor = changed.as_slice();
-                let Ok(candidate) = NonceAtom::deserialize_from_narg(&mut cursor) else {
+                let Ok(candidate) = NargReader::new(&changed).read::<NonceAtom>() else {
                     continue;
                 };
-                if !cursor.is_empty() || u64::from(candidate.into_inner()) >= (1_u64 << nonce_bits)
+                if candidate.wire().as_ref().len() != changed.len()
+                    || u64::from(candidate.into_inner()) >= (1_u64 << nonce_bits)
                 {
                     continue;
                 }
@@ -383,28 +345,33 @@ mod tests {
 
     #[test]
     fn complete_registry_prover_and_verifier_match_golden_pcs_sessions() {
-        for (degree, live_rows) in [(FalconDegree::Falcon512, 4), (FalconDegree::Falcon1024, 2)] {
-            let (mut prover, manifest, record, records) = prover_prefix(degree, live_rows);
-            suffix(&mut prover, degree, records);
-            let mut verifier = verifier_prefix(&manifest, &record, prover.work_bytes());
-            suffix(&mut verifier, degree, records);
-            let prover_session = prover.pcs_session().unwrap();
-            let verifier_session = verifier.pcs_session().unwrap();
-            assert_eq!(prover_session, verifier_session);
-            prover.ensure_complete().unwrap();
-            verifier.ensure_complete().unwrap();
-            let golden = match degree {
-                FalconDegree::Falcon512 => [
-                    137, 18, 158, 134, 80, 23, 214, 161, 234, 232, 92, 211, 220, 66, 253, 24, 44,
-                    10, 5, 169, 101, 18, 127, 21, 167, 219, 153, 48, 162, 110, 70, 151,
+        let actual = [(FalconDegree::Falcon512, 4), (FalconDegree::Falcon1024, 2)].map(
+            |(degree, live_rows)| {
+                let (mut prover, manifest, record, records) = prover_prefix(degree, live_rows);
+                suffix(&mut prover, degree, records);
+                let mut verifier = verifier_prefix(&manifest, &record, prover.work_bytes());
+                suffix(&mut verifier, degree, records);
+                let prover_session = prover.pcs_session().unwrap();
+                let verifier_session = verifier.pcs_session().unwrap();
+                assert_eq!(prover_session, verifier_session);
+                prover.ensure_complete().unwrap();
+                verifier.ensure_complete().unwrap();
+                prover_session
+            },
+        );
+        assert_eq!(
+            actual,
+            [
+                [
+                    30, 29, 167, 112, 215, 55, 255, 38, 113, 148, 192, 48, 175, 249, 214, 68, 182,
+                    96, 250, 0, 134, 140, 33, 191, 6, 73, 224, 197, 126, 109, 149, 159
                 ],
-                FalconDegree::Falcon1024 => [
-                    28, 174, 37, 182, 50, 38, 240, 249, 132, 154, 104, 79, 218, 27, 143, 63, 38,
-                    237, 147, 186, 192, 225, 132, 247, 53, 30, 151, 94, 9, 67, 85, 237,
-                ],
-            };
-            assert_eq!(prover_session, golden);
-        }
+                [
+                    187, 40, 62, 190, 205, 142, 167, 222, 8, 206, 60, 96, 229, 42, 220, 45, 157,
+                    183, 57, 159, 171, 122, 2, 112, 166, 99, 242, 164, 38, 255, 101, 226
+                ]
+            ]
+        );
     }
 
     fn test_record(manifest: &CommitmentManifest) -> [u8; INSTANCE_BYTES] {

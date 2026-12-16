@@ -1185,7 +1185,9 @@ mod tests {
             .zip(minimums)
             .map(|(cells, minimum)| {
                 cells
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|pair| {
                         let left = i16::from(pair[0]) - i16::from(minimum);
                         let right = i16::from(pair[1]) - i16::from(minimum);

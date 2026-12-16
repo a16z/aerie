@@ -82,7 +82,7 @@ impl DigitSource<'_> {
                 }
                 let first = start.div_ceil(2);
                 let (pairs, tail) = body.split_at_mut(body.len() & !1);
-                for (pair, &code) in pairs.chunks_exact_mut(2).zip(&codes[first..]) {
+                for (pair, &code) in pairs.as_chunks_mut::<2>().0.iter_mut().zip(&codes[first..]) {
                     pair[0] = minimum + (code >> 4) as i8;
                     pair[1] = minimum + (code & 0x0f) as i8;
                 }
@@ -320,7 +320,9 @@ pub(super) fn split_equality_weight(first: &[E], second: &[E], index: usize) -> 
 pub(super) fn bivariate_linear_evals(first: &[E], second: &[E]) -> (E, E) {
     let table = if first.len() > 1 { first } else { second };
     table
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .fold((E::zero(), E::zero()), |(zero, one), pair| {
             (zero + pair[0], one + pair[1])
         })
@@ -462,7 +464,7 @@ pub(super) fn debug_assert_bivariate_factors(first: &[E], second: &[E], round_ze
         if round_zero {
             let table = if first.len() > 1 { first } else { second };
             let (even, odd) = bivariate_linear_evals(first, second);
-            for pair in table.chunks_exact(2) {
+            for pair in table.as_chunks::<2>().0 {
                 let sum = pair[0] + pair[1];
                 debug_assert_eq!(pair[0], sum * even);
                 debug_assert_eq!(pair[1], sum * odd);

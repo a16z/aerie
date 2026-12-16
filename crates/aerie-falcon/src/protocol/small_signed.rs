@@ -106,7 +106,6 @@ mod tests {
     use crate::protocol::transcript::TestTranscript;
     use aerie_falcon_native::{Falcon512, FalconParams};
 
-    use akita_sumcheck::reduce_signed_accum;
     use jolt_field::Unreduced;
     use jolt_field::Zero;
 
@@ -204,7 +203,7 @@ mod tests {
                 negative += product;
             }
         }
-        let expected = reduce_signed_accum::<E>(positive, negative);
+        let expected = E::reduce_small_product(positive) - E::reduce_small_product(negative);
         assert_eq!(
             SmallSignedFactors::<{ Falcon512::DEGREE }>::new(&factors).dot_i16(&coefficients),
             expected

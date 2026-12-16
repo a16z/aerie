@@ -6,8 +6,8 @@ use std::sync::{Arc, OnceLock};
 use akita_config::{CommitmentConfig, SetupRequirements, TrustedScheduleCatalog};
 use akita_error::AkitaError;
 use akita_params::{
-    GroupCommitPhaseParams, GroupOpenPhaseParams, OpeningScheduleSelection, PolynomialGroupLayout,
-    ScheduleLookupKey, SetupPrefixSlotId,
+    CommittedGroupBatchProfile, GroupCommitPhaseParams, GroupOpenPhaseParams,
+    OpeningScheduleSelection, PolynomialGroupLayout, ScheduleLookupKey, SetupPrefixSlotId,
 };
 use akita_serialization::Valid;
 use akita_types::{
@@ -47,6 +47,29 @@ pub fn shared_setup_requirements(
             )?)?;
     validate_seed_only_metadata(false, std::iter::empty(), requirements.prefix_slot_ids())?;
     Ok(requirements)
+}
+
+pub(super) fn derive_seed_only_setup(
+    requirements: &SetupRequirements<BaseField>,
+) -> Result<AkitaVerifierSetup<BaseField>, AkitaError> {
+    validate_seed_only_metadata(false, std::iter::empty(), requirements.prefix_slot_ids())?;
+    let descriptor = AkitaSetupDescriptor {
+        max_num_vars: requirements.max_num_vars(),
+        max_num_batched_polys: requirements.max_num_batched_polys(),
+        num_field_elements: requirements.matrix_capacity().num_field_elements,
+        setup_seed: sample_akita_setup_seed(),
+    };
+    descriptor.check().map_err(|error| {
+        AkitaError::InvalidSetup(format!("setup seed validation failed: {error}"))
+    })?;
+    let matrix = derive_public_matrix_prefix::<BaseField>(
+        descriptor.num_field_elements,
+        &descriptor.setup_seed,
+    );
+    let registry = SetupPrefixVerifierRegistry::new(descriptor.setup_seed.clone());
+    let expanded =
+        Arc::new(AkitaExpandedSetup::from_trusted_seed_derived_parts_unchecked(descriptor, matrix));
+    AkitaVerifierSetup::from_parts(expanded, registry)
 }
 
 /// Reject recursive setup policy, marked groups, or required prefix commitments
@@ -103,6 +126,8 @@ pub struct FalconVerifierSetup<P: AggregationParams> {
     pub(super) records: usize,
     pub(super) akita: AkitaVerifier<Width4Config>,
     params: PhantomData<fn() -> P>,
+    pub(super) profiles: CommittedGroupBatchProfile,
+    pub(super) selection: OpeningScheduleSelection,
 }
 
 impl<P: AggregationParams> FalconVerifierSetup<P> {
@@ -125,24 +150,7 @@ impl<P: AggregationParams> FalconVerifierSetup<P> {
             max_physical_vars(&cells),
             total_group_polynomials(&manifest),
         )?;
-        let descriptor = AkitaSetupDescriptor {
-            max_num_vars: requirements.max_num_vars(),
-            max_num_batched_polys: requirements.max_num_batched_polys(),
-            num_field_elements: requirements.matrix_capacity().num_field_elements,
-            setup_seed: sample_akita_setup_seed(),
-        };
-        descriptor.check().map_err(|error| {
-            AkitaError::InvalidSetup(format!("setup seed validation failed: {error}"))
-        })?;
-        let matrix = derive_public_matrix_prefix::<BaseField>(
-            descriptor.num_field_elements,
-            &descriptor.setup_seed,
-        );
-        let registry = SetupPrefixVerifierRegistry::new(descriptor.setup_seed.clone());
-        let expanded = Arc::new(
-            AkitaExpandedSetup::from_trusted_seed_derived_parts_unchecked(descriptor, matrix),
-        );
-        Self::from_derived_setup(records, AkitaVerifierSetup::from_parts(expanded, registry)?)
+        Self::from_derived_setup(records, derive_seed_only_setup(&requirements)?)
     }
 
     /// Prepare one verifier over an already-derived, full-capacity setup.
@@ -151,11 +159,49 @@ impl<P: AggregationParams> FalconVerifierSetup<P> {
         records: usize,
         setup: AkitaVerifierSetup<BaseField>,
     ) -> Result<Self, Error> {
+        let (precommitteds, final_group, selection) =
+            verifier_group_profiles_of(P::DEGREE_ID, records)?;
+        Self::from_catalog_setup(
+            records,
+            setup,
+            Width4Config::catalog()?.clone(),
+            CommittedGroupBatchProfile {
+                final_group,
+                precommitteds,
+            },
+            selection,
+        )
+    }
+
+    #[doc(hidden)]
+    pub fn from_catalog_setup(
+        records: usize,
+        setup: AkitaVerifierSetup<BaseField>,
+        catalog: TrustedScheduleCatalog<Width4Config>,
+        profiles: CommittedGroupBatchProfile,
+        selection: OpeningScheduleSelection,
+    ) -> Result<Self, Error> {
+        if catalog.resolve_profiles(&profiles, 0)?.selection() != selection {
+            return Err(Error::internal("setup profiles and opening row differ"));
+        }
         Ok(Self {
             records,
-            akita: AkitaVerifier::<Width4Config>::new(setup, Width4Config::catalog()?.clone())?,
+            akita: AkitaVerifier::<Width4Config>::new(setup, catalog)?,
             params: PhantomData,
+            profiles,
+            selection,
         })
+    }
+
+    pub(crate) fn commitment_counts(&self) -> Result<Vec<usize>, Error> {
+        self.profiles
+            .precommitteds
+            .iter()
+            .chain(std::iter::once(&self.profiles.final_group))
+            .map(|profile| {
+                crate::substrate::commitment_coefficients(profile).map_err(Error::backend)
+            })
+            .collect()
     }
 
     /// The live record count this setup was built for.
@@ -181,8 +227,7 @@ impl<P: AggregationParams> FalconVerifierSetup<P> {
     ) -> Result<[u8; instance::INSTANCE_BYTES], Error> {
         let degree = public.degree;
         let manifest = CommitmentManifest::for_batch_of(degree, public.records)?;
-        let (_, _, selection) = verifier_group_profiles_of(degree, public.records)?;
-        verifier_instance(public, &manifest, selection, &self.akita)
+        verifier_instance(public, &manifest, self.selection, &self.akita)
     }
 }
 
@@ -272,6 +317,7 @@ pub fn verifier_group_profiles_of(
         ));
     }
     let key = ScheduleLookupKey {
+        root_accumulated_setup_prefix_len: 0,
         final_group: layout(final_group),
         precommitteds: precommits.clone(),
     };

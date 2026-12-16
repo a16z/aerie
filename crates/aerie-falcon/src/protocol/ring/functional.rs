@@ -122,7 +122,7 @@ fn delayed_canonical_public_key_inner_product<P: FalconParams>(
     let mut accumulators = [<E as Unreduced>::SmallProduct::zero(); 4];
     for (coefficients, factors) in public_key
         .shifted_centered_coefficient_blocks()
-        .zip(factors.chunks_exact(4))
+        .zip(factors.as_chunks::<4>().0)
     {
         accumulators[0] += factors[0].mul_u64_unreduced(u64::from(coefficients[0]));
         accumulators[1] += factors[1].mul_u64_unreduced(u64::from(coefficients[1]));

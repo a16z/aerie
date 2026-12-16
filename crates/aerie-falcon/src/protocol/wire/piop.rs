@@ -1,8 +1,5 @@
 //! Statement-shaped PIOP frames in normative transcript order.
 
-use akita_transcript::NonceAtom;
-use spongefish::NargDeserialize;
-
 use crate::{AggregationError, MalformedProof};
 
 use super::super::projection::ProjectionOutputs;
@@ -140,16 +137,9 @@ pub(super) fn take_work_nonce<'a>(
     }
     let difficulty = u8::try_from(difficulty)
         .map_err(|_| AggregationError::MalformedProof(MalformedProof::NonceEncoding))?;
-    let nonce_limit = super::super::transcript::work_nonce_limit(difficulty)
-        .map_err(|_| AggregationError::MalformedProof(MalformedProof::NonceEncoding))?;
     let original = *reader;
-    let nonce = NonceAtom::deserialize_from_narg(reader)
+    super::super::transcript::decode_work_nonce(reader, difficulty)
         .map_err(|_| AggregationError::MalformedProof(MalformedProof::NonceEncoding))?;
-    if u64::from(nonce.into_inner()) >= nonce_limit {
-        return Err(AggregationError::MalformedProof(
-            MalformedProof::NonceEncoding,
-        ));
-    }
     Ok(&original[..original.len() - reader.len()])
 }
 

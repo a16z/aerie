@@ -1593,7 +1593,7 @@ mod tests {
                         let second = equality(&remaining[split..]);
                         let mut expected = [E::zero(); 4];
                         for (source, weights) in images.iter().zip(&weights) {
-                            for (pair, values) in source.chunks_exact(2).enumerate() {
+                            for (pair, values) in source.as_chunks::<2>().0.iter().enumerate() {
                                 let eq = first[pair % first.len()] * second[pair / first.len()];
                                 for (polynomial, &weight) in
                                     QuarticPolynomial::KINDS.into_iter().zip(weights)
@@ -1620,7 +1620,9 @@ mod tests {
                         group.bind(challenge).unwrap();
                         for source in &mut images {
                             *source = source
-                                .chunks_exact(2)
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
                                 .map(|pair| pair[0] + challenge * (pair[1] - pair[0]))
                                 .collect();
                         }
@@ -1705,7 +1707,9 @@ mod tests {
             .iter()
             .map(|source| {
                 source
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|pair| (image_index(pair[0]) * 8 + image_index(pair[1])) as u8)
                     .collect()
             })
@@ -1775,7 +1779,7 @@ mod tests {
                     ] {
                         let mut expected = E::zero();
                         for (source, weights) in images.iter().zip(&term_weights) {
-                            for (pair, values) in source.chunks_exact(2).enumerate() {
+                            for (pair, values) in source.as_chunks::<2>().0.iter().enumerate() {
                                 let eq = first[pair % first.len()] * second[pair / first.len()];
                                 let value = values[0] + probe * (values[1] - values[0]);
                                 for (roots, &weight) in
@@ -1805,7 +1809,9 @@ mod tests {
                     group.bind(challenge).unwrap();
                     for source in &mut images {
                         *source = source
-                            .chunks_exact(2)
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
                             .map(|pair| pair[0] + challenge * (pair[1] - pair[0]))
                             .collect();
                     }
@@ -1950,14 +1956,16 @@ mod tests {
                 };
                 group.bind(challenge).unwrap();
                 values = values
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|pair| pair[0] + challenge * (pair[1] - pair[0]))
                     .collect();
             }
             let first: Vec<E> = (0..64).map(|_| random(&mut state)).collect();
             let second: Vec<E> = (0..64).map(|_| random(&mut state)).collect();
             let mut expected = [E::zero(); 4];
-            for (pair, values) in values.chunks_exact(2).enumerate() {
+            for (pair, values) in values.as_chunks::<2>().0.iter().enumerate() {
                 let weight = first[pair % 64] * second[pair / 64];
                 for term in terms {
                     let coefficients = term

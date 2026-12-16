@@ -859,7 +859,9 @@ fn encode_coefficient_pair_codes(source: &[i8], minimum: i8, image8: &mut [u8], 
     debug_assert_eq!(source.len(), 2 * image8.len());
     debug_assert_eq!(image8.len(), raw16.len());
     for ((digits, image), raw) in source
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .zip(image8.iter_mut())
         .zip(raw16.iter_mut())
     {
@@ -880,7 +882,7 @@ fn unique_codes(codes: &mut Arc<[u8]>) -> &mut [u8] {
 
 fn encode_sign_bits(source: &[i8], output: &mut [u64]) {
     debug_assert_eq!(source.len(), 64 * output.len());
-    for (signs, word) in source.chunks_exact(64).zip(output) {
+    for (signs, word) in source.as_chunks::<64>().0.iter().zip(output) {
         *word = signs.iter().enumerate().fold(0, |bits, (index, &sign)| {
             bits | u64::from(sign == -1) << index
         });
@@ -1095,7 +1097,9 @@ mod tests {
         }
         for (source, (digits, minimum)) in native.into_iter().zip(COEFFICIENT_MINIMA).enumerate() {
             let expected_image: Vec<u8> = digits
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     const IMAGES: [i16; 8] = [0, 2, 6, 12, 20, 30, 42, 56];
                     let image = |digit: i8| {
@@ -1107,7 +1111,9 @@ mod tests {
                 })
                 .collect();
             let expected_raw: Vec<u8> = digits
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     let index =
                         |digit: i8| u8::try_from(i16::from(digit) - i16::from(minimum)).unwrap();

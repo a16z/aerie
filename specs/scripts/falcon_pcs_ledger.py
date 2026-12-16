@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared current-catalog reporting for the Falcon composition ledgers."""
+"""Shared wire-v1 catalog reporting for the Falcon composition ledgers."""
 
 from collections import Counter
 from fractions import Fraction
@@ -61,16 +61,16 @@ def commitment_coefficient_cost(group):
     }
 
 
-def current_metrics(degree, batch_logs):
-    """Load, audit, and select the production shapes charged by a ledger."""
+def wire_v1_metrics(degree, batch_logs):
+    """Load, audit, and select the frozen wire-v1 shapes charged by a ledger."""
     try:
-        report = audit.load_catalog_report()
+        report = audit.load_v1_catalog_report()
     except (OSError, ValueError) as error:
         raise CatalogAuditError(str(error)) from error
-    if audit.validate_report(report, quiet=True) != 0:
+    if audit.validate_report(report, quiet=True, frozen_v1=True) != 0:
         raise CatalogAuditError("native four-group catalog audit did not pass")
     try:
-        return audit.production_ledger_rows(report, degree, batch_logs)
+        return audit.production_ledger_rows(report, degree, batch_logs, frozen_v1=True)
     except (KeyError, TypeError, ValueError) as error:
         raise CatalogAuditError(str(error)) from error
 
@@ -82,9 +82,9 @@ def occurrence_summary(counts):
                       for role in roles for kind in kinds)
 
 
-def print_current_metrics(degree, batch_logs):
+def print_wire_v1_metrics(degree, batch_logs):
     """Check terminal examples and print current symbolic and conditional data."""
-    rows = current_metrics(degree, batch_logs)
+    rows = wire_v1_metrics(degree, batch_logs)
     plans = checked_rows()
     examples = (
         (0, Fraction(0), "0"),

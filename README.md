@@ -4,10 +4,9 @@ Aerie aggregates Falcon-512 or Falcon-1024 signatures into one succinct
 proof. It is built on the [Akita](https://eprint.iacr.org/2026/1983)
 lattice polynomial commitment scheme.
 
-This implementation selects Akita's `dev-protocol` feature at
-[`e023b6a46143f7b23199ccecb2684192baf7b640`](https://github.com/LayerZero-Labs/akita/commit/e023b6a46143f7b23199ccecb2684192baf7b640),
-the full revision pinned in [Cargo.toml](Cargo.toml). The feature name is not a
-compatibility guarantee.
+This development branch uses Akita protocol epoch 6 at
+[`5658dae258a29b1d407a54559b15ae7ae068dc04`](https://github.com/LayerZero-Labs/akita/commit/5658dae258a29b1d407a54559b15ae7ae068dc04),
+as pinned in [Cargo.toml](Cargo.toml). It builds with Rust 1.99.1.
 
 Each signature in a batch keeps its own public key, salt and message. One
 proof covers one parameter set; Falcon-512 and Falcon-1024 signatures cannot
@@ -17,11 +16,9 @@ The paper, [*Aerie: Efficient Aggregation of Falcon Signatures*](paper/aerie.pdf
 describes the protocol, proves its security and reports the measurements
 below.
 
-> **Status:** research release. Wire version 1 is frozen: incompatible
-> transcript or encoding changes require a new wire version. Proof interchange
-> requires the same pinned implementation and profile. Neither parameter set
-> has passed the production acceptance criteria of the
-> [release policy](specs/release-policy.md).
+> **Status:** wire version 2 is under development. Proof interchange requires
+> the same pinned implementation and profile. The [release policy](specs/release-policy.md)
+> records the frozen wire-v1 format and the production acceptance criteria.
 
 ## What a proof shows
 
@@ -39,8 +36,12 @@ carries one 40-byte salt expanded per record for binding. The verifier computes
 `HashToPoint` itself; hashing is not proved inside the proof. The full statement is in
 [`specs/falcon.md`](specs/falcon.md).
 
-Signatures are never sent to the verifier. Witness omission does not establish
-zero knowledge; zero knowledge is not claimed.
+Signatures are never sent to the verifier. Leaving out the witness does not by
+itself establish zero knowledge, and proofs from `prove_aggregate` are not
+zero knowledge. `prove_aggregate_zk` and `verify_aggregate_zk` produce and
+check a zero-knowledge aggregate that opens Akita's commitment with Whiteout,
+Akita's zero-knowledge opening. The Whiteout paper describes this aggregate;
+this repository has no specification of it yet.
 
 Aerie supports Falcon v1.2 padded signature format with key-prefixed message
 framing (raw mode, empty context), as implemented by fn-dsa 0.3.0. The
@@ -71,7 +72,7 @@ build test and benchmark batches; their keys are not production key material.
 
 ## Build and test
 
-Aerie requires Rust 1.95.
+Aerie requires Rust 1.99.1, as pinned in [rust-toolchain.toml](rust-toolchain.toml).
 
 ```sh
 cargo test --workspace --locked --profile ci
@@ -152,9 +153,9 @@ and profiling dependencies; scalar builds also exclude Rayon. Construct
 
 ## Batch sizes
 
-A proof covers 1 to 65,536 records. Batches are padded to a power of two, with
-a minimum of 8 rows for Falcon-512 and 4 for Falcon-1024, so smaller batches
-cost the same as the minimum.
+The epoch-6 catalog covers 1 to 1,024 live records for Falcon-512 and 1 to
+512 for Falcon-1024. Batches are padded to a power of two, with a minimum
+of 8 rows for Falcon-512 and 4 for Falcon-1024.
 
 Total wire size depends on the padded batch, parameter set and salt mode. For
 comparison, a padded Falcon-512 signature is 666 bytes and a padded
@@ -177,7 +178,7 @@ benchmark schema and package. For traces, see
 
 ### Results
 
-Measured on this release's code on an Apple M4 Max (12 performance and 4 efficiency
+The wire-v1 benchmarks were measured on an Apple M4 Max (12 performance and 4 efficiency
 cores, 64 GiB, macOS 27.0.1) with Rust 1.95.0, using honestly generated
 batches with one salt per signature. Each timing is the median of seven runs;
 parallel runs use 16 worker threads. Sizes include salts and headers but not

@@ -10,7 +10,7 @@ use crate::protocol::kernels::quartic_kernel::{QuarticGroup, QuarticSource, Weig
 use crate::substrate::OpeningField as E;
 pub use aerie_falcon::protocol::stage2::range_leaf;
 pub use aerie_falcon::protocol::stage2::*;
-use akita_algebra::split_eq::GruenSplitEq;
+use akita_algebra::gruen_split_eq;
 use jolt_field::Zero;
 use range_leaf::{advance, instances};
 #[cfg(any(test, feature = "internals"))]
@@ -80,11 +80,11 @@ pub(crate) fn prove_prepared(
             .collect(),
         rounds - degree.logn(),
     )?;
-    let mut equality = GruenSplitEq::new(&stage1.point)?;
+    let mut equality = gruen_split_eq(&stage1.point, None)?;
     let mut messages = Vec::with_capacity(rounds);
     let mut point = Vec::with_capacity(rounds);
     for round in 0..rounds {
-        let (first, second) = equality.remaining_eq_tables();
+        let (first, second) = (equality.e_in_current(), equality.e_out_current());
         let mut message = coefficients.round_coefficients(first, second)?;
         if round >= degree.logn() {
             for (v, w) in message
@@ -107,7 +107,10 @@ pub(crate) fn prove_prepared(
         if round >= degree.logn() {
             budget.bind(challenge)?;
         }
-        equality.bind(challenge);
+        equality
+            .round_mut()
+            .expect("active equality round")
+            .bind(challenge);
         point.push(challenge);
         messages.push(message);
     }
