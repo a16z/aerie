@@ -4,10 +4,7 @@ use std::sync::Arc;
 
 use akita_config::{CommitmentConfig, SetupRequirements, TrustedScheduleCatalog};
 use akita_error::AkitaError;
-use akita_params::zk::{
-    AdmittedZkSchedule, AkitaZkConfig, AkitaZkL2Input, AkitaZkL2Plan, ResidualGeometry,
-    DEFAULT_PROJECTION_HONEST_ABORT_BITS,
-};
+use akita_params::zk::{AdmittedZkSchedule, AkitaZkConfig, ResidualGeometry};
 use akita_params::{
     BasisMode, ChunkedWitnessCfg, GroupCommitPhaseParams, OpeningScheduleSelection,
     PolynomialGroupLayout,
@@ -19,7 +16,7 @@ use akita_types::{
 use akita_verifier::{AkitaVerifier, SetupMode};
 use akita_zk_common::{
     AkitaCompletionCommitment, AkitaCompletionProof, AkitaZkProfile, AkitaZkSetup,
-    CompletionFp64Aux2, CompletionFp64Z26, PadCommitmentParams, Q64Ext2Profile, SigmaParams,
+    CompletionFp64Aux2, CompletionFp64Z19, PadCommitmentParams, Q64Ext2Profile, SigmaParams,
     StandaloneZkOpeningProof, TwoLevelBinaryCompression,
 };
 use akita_zk_verifier::{verify_standalone_zk_opening, AkitaCompletionVerifier};
@@ -255,7 +252,7 @@ where
         pad_layout
             .operand_pads
             .extend_from_slice(continuation_operands);
-        let (sigma, pad_params) = response_plan(&geometry, &pad_layout)?;
+        let (sigma, pad_params) = response_plan(&geometry, witness_len, &pad_layout)?;
 
         Ok(Self {
             verifier,
@@ -412,55 +409,17 @@ fn invalid_setup(message: &str) -> AkitaError {
 
 fn response_plan(
     geometry: &ResidualGeometry,
+    witness_len: usize,
     pads: &PadLayout,
 ) -> Result<(SigmaParams, PadCommitmentParams), AkitaError> {
-    let profile = &geometry.profile;
-    let d = geometry.config.residual_ring_dimension();
-    let a = profile.inner.matrix.output_rank();
-    let b = profile.outer.matrix.output_rank();
-    let block_cells = profile.inner.matrix.input_width() * d;
-    let modulus = Q64Ext2Profile::MODULUS_PROFILE;
-    let ext = Q64Ext2Profile::EXT_DEGREE;
-    let pad_shape = PadCommitmentParams::new(modulus, d, ext, pads)?;
-    let pad_cells = (pad_shape.pad_ring_cols + pad_shape.g_mask_cols) * d;
-    let mut input = AkitaZkL2Input {
-        modulus,
-        claim_extension_degree: ext,
-        ring_dimension: Some(d),
-        residual_witness_len: profile.blocks.live_blocks * block_cells,
-        residual_witness_abs_bound: 1 << (geometry.witness_log_basis - 1),
-        residual_block_count: profile.blocks.live_blocks,
-        residual_block_cells: block_cells,
-        min_inner_rows: a * d,
-        outer_slices: 1,
-        outer_digits: profile.outer.digits.num_digits,
-        outer_digit_abs_bound: 1 << (profile.outer.digits.log_basis - 1),
-        pad_cells,
-        operand_pad_cells: pad_shape.operand_pad_cols * d,
-        projection_honest_abort_bits: DEFAULT_PROJECTION_HONEST_ABORT_BITS,
-    };
-    let initial = AkitaZkL2Plan::select(&input)?;
-    // Charge any extra residual blinding as pad digits.
-    input.pad_cells += profile
-        .blinding_cols
-        .saturating_sub(initial.residual_blinding_cols)
-        * d;
-    let plan = AkitaZkL2Plan::select(&input)?;
-    if plan.inner_rank > a
-        || plan.outer_rank > b
-        || plan.residual_blinding_cols * d + input.pad_cells < profile.blinding_cols * d + pad_cells
-    {
-        return Err(invalid_setup(
-            "Falcon ZK residual exceeds the certified response geometry",
-        ));
-    }
+    let (plan, pad_params) = PadCommitmentParams::plan_for_residual(geometry, witness_len, pads)?;
     let sigma = SigmaParams::from_l2_plan(&plan)?;
-    let (lower, upper) = CompletionFp64Z26::committed_source_contract()?.declared_bounds();
+    let (lower, upper) = CompletionFp64Z19::committed_source_contract()?.declared_bounds();
     let cap = u128::from(sigma.z_linf_bound);
     if lower.is_none_or(|bound| bound < cap) || upper.is_none_or(|bound| bound < cap) {
         return Err(invalid_setup(
             "Falcon ZK response exceeds the completion source bounds",
         ));
     }
-    Ok((sigma, PadCommitmentParams::from_l2_plan(&plan, pads)?))
+    Ok((sigma, pad_params))
 }

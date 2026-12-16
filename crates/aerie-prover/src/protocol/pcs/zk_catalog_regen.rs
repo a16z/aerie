@@ -12,7 +12,7 @@ use akita_params::zk::{AkitaZkConfig, ZkOpeningSchedule};
 use akita_params::{
     CommittedGroupBatchProfile, FoldSchedule, PolynomialGroupLayout, ScheduleLookupKey,
 };
-use akita_zk_common::{CompletionFp64Aux2, CompletionFp64Z26};
+use akita_zk_common::{CompletionFp64Aux2, CompletionFp64Z19};
 
 use super::*;
 use crate::protocol::pcs::grouped::{catalog, own_profile, plan, GroupedProver};
@@ -137,7 +137,7 @@ struct Catalogs {
     narrow: Rows<BudgetSource>,
     aggregate: Rows<MainSource>,
     standalone: Rows<BudgetSource>,
-    z: Rows<CompletionFp64Z26>,
+    z: Rows<CompletionFp64Z19>,
     aux: Rows<CompletionFp64Aux2>,
 }
 
@@ -231,7 +231,7 @@ impl Catalogs {
                     precommitteds: vec![z.final_group],
                     ..solo(PolynomialGroupLayout::new(nu_aux, 1))
                 },
-                &[CompletionFp64Z26::committed_source_contract().unwrap()],
+                &[CompletionFp64Z19::committed_source_contract().unwrap()],
                 None,
             );
         }
@@ -275,6 +275,6 @@ fn regenerate_aggregate_zk_schedules() {
     catalogs.narrow.write(dir, "width4");
     catalogs.aggregate.write(dir, "aggregate");
     catalogs.standalone.write(dir, "standalone");
-    catalogs.z.write(dir, "completion_z26");
+    catalogs.z.write(dir, "completion_z19");
     catalogs.aux.write(dir, "completion_aux2");
 }

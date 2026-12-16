@@ -18,7 +18,7 @@ use akita_pcs::{AkitaCommitmentScheme, GroupContext, SelectedProverOpeningData};
 use akita_types::{OpeningClaims, PolynomialGroupClaims};
 use akita_verifier::{AkitaVerifier, SetupMode};
 use akita_zk_common::{
-    AkitaCompletionCommitment, AkitaCompletionProof, CompletionFp64Aux2, CompletionFp64Z26,
+    AkitaCompletionCommitment, AkitaCompletionProof, CompletionFp64Aux2, CompletionFp64Z19,
     CompletionPcsVerifier, TailSetupQueries,
 };
 use akita_zk_prover::{
@@ -253,7 +253,7 @@ impl FalconZkProver {
 pub(super) type Backend = akita_pcs::CpuBackend<BaseField, OpeningField>;
 
 pub(super) struct CompletionProver {
-    pub(super) z: TrustedScheduleCatalog<CompletionFp64Z26>,
+    pub(super) z: TrustedScheduleCatalog<CompletionFp64Z19>,
     pub(super) aux: TrustedScheduleCatalog<CompletionFp64Aux2>,
     setup: akita_pcs::AkitaProverSetup<BaseField>,
     backend: Backend,
@@ -264,7 +264,7 @@ impl CompletionProver {
     pub(super) fn from_catalogs(
         nu_z: usize,
         nu_aux: usize,
-        z: TrustedScheduleCatalog<CompletionFp64Z26>,
+        z: TrustedScheduleCatalog<CompletionFp64Z19>,
         aux: TrustedScheduleCatalog<CompletionFp64Aux2>,
     ) -> Result<Self, AkitaError> {
         let z_profile = z

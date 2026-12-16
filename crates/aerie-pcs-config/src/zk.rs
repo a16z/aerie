@@ -8,7 +8,7 @@ use akita_config::{
 };
 use akita_error::AkitaError;
 use akita_params::{ChunkedWitnessCfg, PolynomialGroupLayout, ScheduleLookupKey};
-use akita_zk_common::{AkitaZkProfile, CompletionFp64Aux2, CompletionFp64Z26, Q64Ext2Profile};
+use akita_zk_common::{AkitaZkProfile, CompletionFp64Aux2, CompletionFp64Z19, Q64Ext2Profile};
 
 /// Hiding Falcon source commitments with Akita's `DenseBounded` search policy.
 #[derive(Clone, Copy, Debug)]
@@ -85,8 +85,8 @@ embedded_catalog!(aggregate, MainSource, "aerie_zk_fp64_aggregate");
 embedded_catalog!(standalone, BudgetSource, "aerie_zk_fp64_standalone");
 embedded_catalog!(
     completion_z,
-    CompletionFp64Z26,
-    "aerie_zk_fp64_completion_z26"
+    CompletionFp64Z19,
+    "aerie_zk_fp64_completion_z19"
 );
 embedded_catalog!(
     completion_aux,
@@ -111,7 +111,7 @@ pub fn completion_rows(
     nu_aux: usize,
 ) -> Result<
     (
-        TrustedScheduleCatalog<CompletionFp64Z26>,
+        TrustedScheduleCatalog<CompletionFp64Z19>,
         TrustedScheduleCatalog<CompletionFp64Aux2>,
     ),
     AkitaError,
