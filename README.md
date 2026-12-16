@@ -5,7 +5,7 @@ proof. It is built on the [Akita](https://eprint.iacr.org/2026/1983)
 lattice polynomial commitment scheme.
 
 This development branch uses Akita protocol epoch 6 at
-[`4005333a415da64b7cce31807740a6225d0be94c`](https://github.com/LayerZero-Labs/akita/commit/4005333a415da64b7cce31807740a6225d0be94c),
+[`5658dae258a29b1d407a54559b15ae7ae068dc04`](https://github.com/LayerZero-Labs/akita/commit/5658dae258a29b1d407a54559b15ae7ae068dc04),
 as pinned in [Cargo.toml](Cargo.toml). It builds with Rust 1.99.1.
 
 Each signature in a batch keeps its own public key, salt and message. One
