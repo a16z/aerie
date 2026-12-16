@@ -214,7 +214,7 @@ fn zk_bytes(proof: &FalconAggregateZkProof, records: usize) {
     let rice = proof.projection.len();
     let stages = 16 * proof.masked_aerie.len();
     let salts = 40 * records;
-    let pad = 8 * proof.pad_commitment.payload.len();
+    let pad = proof.pad_commitment.run_salt.len() + 8 * proof.pad_commitment.payload.len();
     let prefix = proof.masked_prefix.len();
     let auxiliary = 16 * proof.masked_auxiliary.len();
     let sigma = postcard::to_allocvec(&proof.akita_zk.sigma).unwrap().len();

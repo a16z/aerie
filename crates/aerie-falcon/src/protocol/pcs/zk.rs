@@ -6,8 +6,7 @@ use akita_config::{CommitmentConfig, SetupRequirements, TrustedScheduleCatalog};
 use akita_error::AkitaError;
 use akita_params::zk::{
     AdmittedZkSchedule, AkitaZkConfig, AkitaZkL2Input, AkitaZkL2Plan, ResidualGeometry,
-    DEFAULT_BOX_CAP_FAILURE_BITS, DEFAULT_CHALLENGE_OP_NORM, DEFAULT_PROJECTION_HONEST_ABORT_BITS,
-    DEFAULT_WEAK_OPENING_FACTOR,
+    DEFAULT_PROJECTION_HONEST_ABORT_BITS,
 };
 use akita_params::{
     BasisMode, ChunkedWitnessCfg, GroupCommitPhaseParams, OpeningScheduleSelection,
@@ -21,8 +20,7 @@ use akita_verifier::{AkitaVerifier, SetupMode};
 use akita_zk_common::{
     AkitaCompletionCommitment, AkitaCompletionProof, AkitaZkProfile, AkitaZkSetup,
     CompletionFp64Aux2, CompletionFp64Z26, PadCommitmentParams, Q64Ext2Profile, SigmaParams,
-    StandaloneZkOpeningProof, TwoLevelBinaryCompression, CHALLENGE_RING_DIM,
-    PAD_DIGITS_PER_FIELD_ELEMENT,
+    StandaloneZkOpeningProof, TwoLevelBinaryCompression,
 };
 use akita_zk_verifier::{verify_standalone_zk_opening, AkitaCompletionVerifier};
 use jolt_field::{CanonicalEncoding, ExtField, Ring, Zero};
@@ -35,7 +33,6 @@ use crate::substrate::{BaseField, OpeningField};
 use crate::AggregationError as Error;
 
 pub const CHUNKING: ChunkedWitnessCfg = ChunkedWitnessCfg::default_non_chunked();
-const ALPHA: u32 = 13;
 const RESIDUAL_DIM: usize = 128;
 const RESPONSE_DIGITS: u32 = 7;
 const CLAIMS: usize = 9;
@@ -83,7 +80,7 @@ pub fn aggregate_opening_config(
             ))
         }
     };
-    AkitaZkConfig::new(cut, RESPONSE_DIGITS, ALPHA, RESIDUAL_DIM)
+    AkitaZkConfig::new(cut, RESPONSE_DIGITS, RESIDUAL_DIM)
 }
 
 #[must_use]
@@ -170,9 +167,10 @@ where
                 .chain([row.profiles().final_group.group])
                 .eq(layouts)
         {
-            return Err(
-                invalid_setup("Falcon ZK row has incorrect group shapes or alpha/cut").into(),
-            );
+            return Err(invalid_setup(
+                "Falcon ZK row has incorrect group shapes or opening configuration",
+            )
+            .into());
         }
         let geometry = ResidualGeometry::new(
             AdmittedZkSchedule::new(schedule, Cfg::committed_source_contract()?, 2)?,
@@ -428,27 +426,18 @@ fn response_plan(
     let mut input = AkitaZkL2Input {
         modulus,
         claim_extension_degree: ext,
-        rej1_alpha: geometry.config.rej1_alpha(),
         ring_dimension: Some(d),
-        residual_witness_priv_len: profile.blocks.live_blocks * block_cells,
-        residual_witness_pub_len: 0,
+        residual_witness_len: profile.blocks.live_blocks * block_cells,
         residual_witness_abs_bound: 1 << (geometry.witness_log_basis - 1),
         residual_block_count: profile.blocks.live_blocks,
         residual_block_cells: block_cells,
-        residual_pub_block_count: 0,
         min_inner_rows: a * d,
         outer_slices: 1,
         outer_digits: profile.outer.digits.num_digits,
         outer_digit_abs_bound: 1 << (profile.outer.digits.log_basis - 1),
         pad_cells,
         operand_pad_cells: pad_shape.operand_pad_cols * d,
-        operand_pad_l2_sq: (pads.operand_pads.len()
-            * PAD_DIGITS_PER_FIELD_ELEMENT
-            * CHALLENGE_RING_DIM) as u128,
-        challenge_op_norm: DEFAULT_CHALLENGE_OP_NORM,
-        weak_opening_factor: DEFAULT_WEAK_OPENING_FACTOR,
         projection_honest_abort_bits: DEFAULT_PROJECTION_HONEST_ABORT_BITS,
-        box_cap_failure_bits: DEFAULT_BOX_CAP_FAILURE_BITS,
     };
     let initial = AkitaZkL2Plan::select(&input)?;
     // Charge any extra residual blinding as pad digits.
@@ -465,9 +454,9 @@ fn response_plan(
             "Falcon ZK residual exceeds the certified response geometry",
         ));
     }
-    let sigma = SigmaParams::from_l2_plan(&plan, f64::from(ALPHA))?;
+    let sigma = SigmaParams::from_l2_plan(&plan)?;
     let (lower, upper) = CompletionFp64Z26::committed_source_contract()?.declared_bounds();
-    let cap = u128::from(sigma.l_box);
+    let cap = u128::from(sigma.z_linf_bound);
     if lower.is_none_or(|bound| bound < cap) || upper.is_none_or(|bound| bound < cap) {
         return Err(invalid_setup(
             "Falcon ZK response exceeds the completion source bounds",

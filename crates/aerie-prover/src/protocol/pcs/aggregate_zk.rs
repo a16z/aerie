@@ -630,6 +630,9 @@ mod tests {
         salts[0][0] ^= 1;
         rejects(changed);
         let mut changed = proof.clone();
+        changed.pad_commitment.run_salt[0] ^= 1;
+        rejects(changed);
+        let mut changed = proof.clone();
         changed.masked_prefix[0] ^= 1;
         rejects(changed);
         let mut changed = proof.clone();

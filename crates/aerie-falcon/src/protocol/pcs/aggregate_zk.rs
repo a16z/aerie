@@ -449,7 +449,7 @@ fn verify_aggregate_zk_impl<P: AggregationParams, const MEASURE: bool>(
         &setup.tail,
         &relation,
         &setup.context.pad_layout,
-        &proof.pad_commitment,
+        &proof.pad_commitment.payload,
         Some(&residual),
         &proof.akita_zk,
         &mut verifier,
@@ -468,10 +468,12 @@ fn verify_aggregate_zk_impl<P: AggregationParams, const MEASURE: bool>(
 #[doc(hidden)]
 #[must_use]
 pub fn pad_bytes(pads: &AkitaZkPadCommitment<F>) -> Vec<u8> {
-    pads.payload
-        .iter()
-        .flat_map(|value| value.to_canonical_u64().to_le_bytes())
-        .collect()
+    let mut bytes = Vec::with_capacity(pads.run_salt.len() + 8 * pads.payload.len());
+    bytes.extend_from_slice(&pads.run_salt);
+    for value in &pads.payload {
+        bytes.extend_from_slice(&value.to_canonical_u64().to_le_bytes());
+    }
+    bytes
 }
 
 #[doc(hidden)]

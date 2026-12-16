@@ -19,7 +19,7 @@ use akita_types::{OpeningClaims, PolynomialGroupClaims};
 use akita_verifier::{AkitaVerifier, SetupMode};
 use akita_zk_common::{
     AkitaCompletionCommitment, AkitaCompletionProof, CompletionFp64Aux2, CompletionFp64Z26,
-    CompletionPcsVerifier,
+    CompletionPcsVerifier, TailSetupQueries,
 };
 use akita_zk_prover::{
     prove_standalone_zk_opening, AkitaCompletionHint, AkitaCompletionProver, CompletionPcsProver,
@@ -57,7 +57,7 @@ fn balanced_group_schedule() {
         let manifest = CommitmentManifest::for_batch_of(degree, records).unwrap();
         let [s1, slack, s2, budget] = aerie_falcon::protocol::pcs::zk::group_layouts(&manifest)
             .map(ScheduleLookupKey::single);
-        let producer = ZkOpeningSchedule::from_config(AkitaZkConfig::new(3, 7, 13, 256).unwrap());
+        let producer = ZkOpeningSchedule::from_config(AkitaZkConfig::new(3, 7, 256).unwrap());
         let s1 = plan::<MainSource>(&s1, &[], Some(producer)).unwrap();
         let slack = plan::<MainSource>(&slack, &[], Some(producer)).unwrap();
         let s2 = plan::<BudgetSource>(&s2, &[], Some(producer)).unwrap();
@@ -452,6 +452,7 @@ impl CompletionPcsProver<BaseField, OpeningField> for CachedCompletion {
         v_z: OpeningField,
         r_aux: &[OpeningField],
         v_aux: OpeningField,
+        tail: Option<TailSetupQueries<OpeningField>>,
         session_tag: &[u8; 32],
     ) -> Result<Self::OpeningProof, AkitaError> {
         self.inner.pcs(&self.prefixes).prove_opening(
@@ -461,6 +462,7 @@ impl CompletionPcsProver<BaseField, OpeningField> for CachedCompletion {
             v_z,
             r_aux,
             v_aux,
+            tail,
             session_tag,
         )
     }
@@ -569,6 +571,20 @@ mod tests {
     }
 
     #[test]
+    fn zk_pcs_rejects_changed_transport_nonce_and_lift() {
+        let fixture = falcon512();
+        on_large_stack(move || {
+            let mut proof = fixture.proof.clone();
+            proof.akita_zk_proof.sigma.attempt_nonce[0] ^= 1;
+            assert!(fixture.verify(&proof).is_err());
+
+            let mut proof = fixture.proof.clone();
+            proof.akita_zk_proof.sigma.lift[0] ^= 1;
+            assert!(fixture.verify(&proof).is_err());
+        });
+    }
+
+    #[test]
     fn zk_pcs_rejects_changed_projection_and_completion() {
         let fixture = falcon512();
         on_large_stack(move || {
@@ -583,15 +599,14 @@ mod tests {
     }
 
     #[test]
-    fn zk_pcs_rejects_unexpected_alpha_and_cut() {
+    fn zk_pcs_rejects_unexpected_opening_configuration() {
         on_large_stack(|| {
             let degree = FalconDegree::Falcon512;
             let manifest = CommitmentManifest::for_batch_of(degree, 16).unwrap();
-            let producer =
-                ZkOpeningSchedule::from_config(AkitaZkConfig::new(3, 7, 13, 256).unwrap());
-            for (cut, alpha) in [(3, 16), (4, 13)] {
+            let producer = ZkOpeningSchedule::from_config(AkitaZkConfig::new(3, 7, 256).unwrap());
+            for (cut, digits, dim) in [(3, 8, 128), (4, 7, 128), (3, 7, 256)] {
                 let opening =
-                    ZkOpeningSchedule::from_config(AkitaZkConfig::new(cut, 7, alpha, 128).unwrap());
+                    ZkOpeningSchedule::from_config(AkitaZkConfig::new(cut, digits, dim).unwrap());
                 let groups = GroupedProver::<MainSource, BudgetSource>::plan(
                     &manifest,
                     Some(producer),
@@ -608,7 +623,7 @@ mod tests {
                     .and_then(|source| source.downcast_ref::<AkitaError>());
                 assert!(
                     matches!(source, Some(AkitaError::InvalidSetup(message))
-                        if message == "Falcon ZK row has incorrect group shapes or alpha/cut"),
+                        if message == "Falcon ZK row has incorrect group shapes or opening configuration"),
                     "{err:?}"
                 );
             }

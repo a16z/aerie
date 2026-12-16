@@ -148,7 +148,7 @@ impl Catalogs {
         let layouts = aggregate_zk::layouts(&manifest);
         let [s1, slack, s2, budget, mask] = layouts.map(ScheduleLookupKey::single);
         let producer = Some(ZkOpeningSchedule::from_config(
-            AkitaZkConfig::new(3, 7, 13, 256).unwrap(),
+            AkitaZkConfig::new(3, 7, 256).unwrap(),
         ));
         let solo = |layout| ScheduleLookupKey::single(layout);
         let (s1_profile, s1_row) = self.wide.get(&s1, &[], producer);
